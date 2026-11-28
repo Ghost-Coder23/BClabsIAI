@@ -2,7 +2,7 @@ from celery import shared_task
 from django.db import transaction
 from django.utils import timezone
 
-from .models import AgentExecution
+from .models import AgentExecution, AgentExecutionEvent
 from .audit import record_execution_event
 from .services.ai_provider import AIProviderError, generate_agent_response
 
