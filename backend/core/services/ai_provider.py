@@ -71,8 +71,6 @@ def _required_capabilities(agent, task, prompt):
     required = {"text"}
     if any(word in text for word in ("code", "developer", "program", "debug", "software", "repository", "api", "django", "react", "frontend", "backend")):
         required.add("coding")
-    if any(word in text for word in ("image", "screenshot", "visual", "photo", "vision", "design review")):
-        required.add("vision")
     if any(word in text for word in ("reason", "architecture", "strategy", "complex", "analyse", "analyze", "research", "plan")):
         required.add("reasoning")
     return required
@@ -98,6 +96,10 @@ def _route_candidates(agent, task, prompt, fixed_model=None):
 
     def score(item):
         available = {str(value).lower() for value in (item.capabilities or [])}
+        if "code" in available or "programming" in available:
+            available.add("coding")
+        if "thinking" in available:
+            available.add("reasoning")
         capability_match = len(required.intersection(available))
         capability_missing = len(required - available)
         pricing_rank = {
