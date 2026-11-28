@@ -5,12 +5,13 @@ The first execution engine supports text-only work through an OpenAI-compatible 
 ## Configure a provider
 
 1. Copy `.env.example` to `.env` in the repository root.
-2. Set `AI_PROVIDER_API_KEY` to a valid provider API key in `.env`.
-3. Set `AI_PROVIDER_BASE_URL` to the provider's OpenAI-compatible API base URL. For OpenAI, use `https://api.openai.com/v1`.
-4. Set `AI_DEFAULT_MODEL` to a model available to that key.
-5. Never commit `.env`, paste a real key into source code, or expose the key to the frontend.
+2. Generate a Fernet key with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` and set it as `AI_ENCRYPTION_KEY` in `.env`.
+3. Keep a secure backup of `AI_ENCRYPTION_KEY`; losing it makes saved provider credentials unreadable.
+4. Start the stack, sign in as staff, and open **AI Models**.
+5. Add your provider URL and API key in the Provider connections form, test the connection, and register a default model.
+6. Never commit `.env`, paste a real key into source code, or expose the key to the frontend.
 
-The key is read only by the backend process and Celery worker. This initial version uses one server-side provider key; company/client key vaults and per-project model routing are future work.
+The AI Model Management page encrypts provider keys before database storage. The legacy `AI_PROVIDER_API_KEY` environment variable remains available as a fallback, but the recommended setup is through the management page.
 
 ## Start the platform
 
