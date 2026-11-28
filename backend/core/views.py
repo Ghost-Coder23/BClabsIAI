@@ -78,6 +78,7 @@ def command_summary(request):
         "active_projects": Project.objects.filter(status=Project.Status.ACTIVE).count(),
         "open_tasks": Task.objects.exclude(status__in=[Task.Status.DONE, Task.Status.CANCELLED]).count(),
         "tasks_in_progress": Task.objects.filter(status=Task.Status.IN_PROGRESS).count(),
+        "pending_approvals": AgentExecution.objects.filter(status=AgentExecution.Status.AWAITING_APPROVAL).count(),
     })
 
 
