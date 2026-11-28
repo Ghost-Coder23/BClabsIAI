@@ -1,6 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase, Client
 from unittest.mock import patch
+from decimal import Decimal
 import os
 from cryptography.fernet import Fernet
 from rest_framework.test import APIClient
@@ -452,6 +453,20 @@ class AIUsageAndRoutingTests(TestCase):
         self.assertEqual(result[1], "free-second")
         self.assertIn("Automatic fallback", result[3]["routing_reason"])
         self.assertEqual(request.call_count, 2)
+
+    def test_paid_model_cost_is_calculated_from_reported_tokens(self):
+        provider = self.make_provider("Paid Metered Provider", "paid-metered-provider", default=True)
+        model = AIModel.objects.create(
+            provider=provider, model_id="metered-model", capabilities=["text", "coding"],
+            pricing_status=AIModel.PricingStatus.PAID,
+            input_cost_per_million="1.000000", output_cost_per_million="2.000000",
+        )
+        from .services.ai_provider import _usage_details
+        details = _usage_details(
+            {"usage": {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150}},
+            model, 200, "test",
+        )
+        self.assertEqual(details["estimated_cost_usd"], Decimal("0.000200"))
 
     def test_unknown_pricing_is_not_reported_as_free(self):
         provider = self.make_provider("Unknown Provider", "unknown-provider", default=True)
