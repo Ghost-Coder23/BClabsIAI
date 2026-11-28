@@ -58,8 +58,9 @@ class AgentExecutionSerializer(serializers.ModelSerializer):
         fields = (
             "id", "task", "task_title", "agent", "agent_name", "requested_by",
             "requested_by_username", "approved_by", "approved_by_username", "status",
-            "input_prompt", "output_text", "provider", "model", "error_message",
-            "attempts", "started_at", "finished_at", "created_at", "updated_at",
+            "input_prompt", "output_text", "provider", "model", "routing_reason",
+            "prompt_tokens", "completion_tokens", "total_tokens", "usage_reported",
+            "estimated_cost_usd", "latency_ms", "error_message", "attempts", "started_at", "finished_at", "created_at", "updated_at",
         )
         read_only_fields = fields
 
@@ -119,7 +120,7 @@ class AIModelSerializer(serializers.ModelSerializer):
         fields = (
             "id", "provider", "provider_name", "provider_is_active", "model_id", "display_name",
             "capabilities", "context_window", "input_cost_per_million", "output_cost_per_million",
-            "is_enabled", "is_default", "created_at", "updated_at",
+            "pricing_status", "is_enabled", "is_default", "created_at", "updated_at",
         )
         read_only_fields = ("id", "provider_name", "provider_is_active", "created_at", "updated_at")
 
