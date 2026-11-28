@@ -118,7 +118,7 @@ class AgentExecutionViewSet(viewsets.ModelViewSet):
         )
         record_execution_event(
             execution,
-            AgentExecution.EventType.AWAITING_APPROVAL if approval_required else AgentExecution.EventType.QUEUED,
+            AgentExecutionEvent.EventType.AWAITING_APPROVAL if approval_required else AgentExecutionEvent.EventType.QUEUED,
             "Execution request submitted for Chairman approval." if approval_required else "Execution request queued.",
             actor=request.user,
         )
@@ -132,7 +132,7 @@ class AgentExecutionViewSet(viewsets.ModelViewSet):
                 execution.finished_at = timezone.now()
                 execution.save(update_fields=["status", "error_message", "finished_at", "updated_at"])
                 record_execution_event(
-                    execution, AgentExecution.EventType.FAILED,
+                    execution, AgentExecutionEvent.EventType.FAILED,
                     "Execution could not be queued because the background worker was unavailable.",
                     actor=request.user,
                 )
@@ -149,7 +149,7 @@ class AgentExecutionViewSet(viewsets.ModelViewSet):
         execution.finished_at = timezone.now()
         execution.save(update_fields=["status", "error_message", "finished_at", "updated_at"])
         record_execution_event(
-            execution, AgentExecution.EventType.REJECTED, "Chairman rejected the execution request.",
+            execution, AgentExecutionEvent.EventType.REJECTED, "Chairman rejected the execution request.",
             actor=request.user,
         )
         return Response(AgentExecutionSerializer(execution).data)
@@ -163,11 +163,11 @@ class AgentExecutionViewSet(viewsets.ModelViewSet):
         execution.status = AgentExecution.Status.QUEUED
         execution.save(update_fields=["approved_by", "status", "updated_at"])
         record_execution_event(
-            execution, AgentExecution.EventType.APPROVED, "Chairman approved the execution request.",
+            execution, AgentExecutionEvent.EventType.APPROVED, "Chairman approved the execution request.",
             actor=request.user,
         )
         record_execution_event(
-            execution, AgentExecution.EventType.QUEUED, "Approved execution added to the worker queue.",
+            execution, AgentExecutionEvent.EventType.QUEUED, "Approved execution added to the worker queue.",
             actor=request.user,
         )
         from .tasks import execute_agent_task
@@ -179,7 +179,7 @@ class AgentExecutionViewSet(viewsets.ModelViewSet):
             execution.finished_at = timezone.now()
             execution.save(update_fields=["status", "error_message", "finished_at", "updated_at"])
             record_execution_event(
-                execution, AgentExecution.EventType.FAILED,
+                execution, AgentExecutionEvent.EventType.FAILED,
                 "Approved execution could not be queued because the background worker was unavailable.",
                 actor=request.user,
             )
