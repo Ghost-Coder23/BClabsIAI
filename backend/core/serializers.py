@@ -60,7 +60,8 @@ class AgentExecutionSerializer(serializers.ModelSerializer):
             "requested_by_username", "approved_by", "approved_by_username", "status",
             "input_prompt", "output_text", "provider", "model", "routing_reason",
             "prompt_tokens", "completion_tokens", "total_tokens", "usage_reported",
-            "estimated_cost_usd", "latency_ms", "error_message", "attempts", "started_at", "finished_at", "created_at", "updated_at",
+            "estimated_cost_usd", "latency_ms", "error_message", "attempts", "execution_mode",
+            "tool_plan", "tool_results", "started_at", "finished_at", "created_at", "updated_at",
         )
         read_only_fields = fields
 
