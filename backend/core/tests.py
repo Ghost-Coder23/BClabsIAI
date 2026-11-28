@@ -6,7 +6,7 @@ from cryptography.fernet import Fernet
 from rest_framework.test import APIClient
 
 from .models import AIModel, AIProvider, Agent, AgentExecution, Department, Project, Task
-from .services.key_vault import decrypt_api_key
+from .services.key_vault import decrypt_api_key, encrypt_api_key
 
 
 class HealthEndpointTests(TestCase):
@@ -337,3 +337,26 @@ class AIModelManagementTests(TestCase):
         self.api.force_authenticate(user=None)
         response = self.api.get("/api/ai-providers/")
         self.assertIn(response.status_code, (401, 403))
+
+
+    @patch("core.services.ai_provider._request_json", return_value={"choices": [{"message": {"content": "Configured model response"}}]})
+    def test_agent_execution_uses_default_database_provider_and_model(self, request_json):
+        provider = AIProvider.objects.create(
+            name="Configured Provider",
+            slug="configured-provider",
+            base_url="https://api.example.test/v1",
+            api_key_encrypted=encrypt_api_key("configured-secret"),
+            is_active=True,
+            is_default=True,
+        )
+        AIModel.objects.create(
+            provider=provider,
+            model_id="configured-chat-model",
+            display_name="Configured Chat",
+            is_enabled=True,
+            is_default=True,
+        )
+        from .services.ai_provider import generate_agent_response
+        result = generate_agent_response(system_prompt="System", user_prompt="Hello")
+        self.assertEqual(result, ("Configured model response", "configured-chat-model", "Configured Provider"))
+        self.assertEqual(request_json.call_args.args[0], "https://api.example.test/v1/chat/completions")
