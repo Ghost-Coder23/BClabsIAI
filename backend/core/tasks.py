@@ -33,17 +33,26 @@ def execute_agent_task(self, execution_id):
         f"Execution instructions: {execution.input_prompt}"
     )
     try:
-        response, model, provider_name = generate_agent_response(
+        response, model, provider_name, usage = generate_agent_response(
             system_prompt=system_prompt,
             user_prompt=user_prompt,
             model=execution.agent.preferred_model if execution.agent.model_policy == "fixed" and execution.agent.preferred_model else None,
+            agent=execution.agent,
+            task=execution.task,
         )
         execution.output_text = response
         execution.model = model
         execution.provider = provider_name
+        execution.routing_reason = usage.get("routing_reason", "")
+        execution.prompt_tokens = usage.get("prompt_tokens", 0)
+        execution.completion_tokens = usage.get("completion_tokens", 0)
+        execution.total_tokens = usage.get("total_tokens", 0)
+        execution.usage_reported = usage.get("usage_reported", False)
+        execution.estimated_cost_usd = usage.get("estimated_cost_usd")
+        execution.latency_ms = usage.get("latency_ms", 0)
         execution.status = AgentExecution.Status.SUCCEEDED
         execution.finished_at = timezone.now()
-        execution.save(update_fields=["output_text", "model", "provider", "status", "finished_at", "updated_at"])
+        execution.save(update_fields=["output_text", "model", "provider", "routing_reason", "prompt_tokens", "completion_tokens", "total_tokens", "usage_reported", "estimated_cost_usd", "latency_ms", "status", "finished_at", "updated_at"])
         if execution.task.status not in (execution.task.Status.DONE, execution.task.Status.CANCELLED):
             execution.task.status = execution.task.Status.IN_REVIEW
             execution.task.save(update_fields=["status", "updated_at"])
