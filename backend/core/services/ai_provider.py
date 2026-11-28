@@ -133,7 +133,7 @@ def _usage_details(result, model_record, latency_ms, routing_reason):
     total_tokens = int(usage.get("total_tokens", prompt_tokens + completion_tokens) or 0)
     if model_record.pricing_status == "free":
         estimated_cost = Decimal("0")
-    elif model_record.pricing_status == "paid":
+    elif model_record.pricing_status == "paid" and usage:
         estimated_cost = (
             Decimal(prompt_tokens) * Decimal(model_record.input_cost_per_million) / Decimal(1_000_000)
             + Decimal(completion_tokens) * Decimal(model_record.output_cost_per_million) / Decimal(1_000_000)
