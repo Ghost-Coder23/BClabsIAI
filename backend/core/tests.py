@@ -247,7 +247,7 @@ class AgentExecutionApiTests(TestCase):
         )
         self.assertEqual(response.status_code, 400)
 
-    @patch("core.tasks.generate_agent_response", return_value=("Requirements analysis complete.", "test-model"))
+    @patch("core.tasks.generate_agent_response", return_value=("Requirements analysis complete.", "test-model", "Test Provider"))
     def test_worker_saves_agent_output_and_moves_task_to_review(self, generate):
         execution = AgentExecution.objects.create(
             task=self.task,
@@ -262,6 +262,7 @@ class AgentExecutionApiTests(TestCase):
         self.assertEqual(result, AgentExecution.Status.SUCCEEDED)
         self.assertEqual(execution.output_text, "Requirements analysis complete.")
         self.assertEqual(execution.model, "test-model")
+        self.assertEqual(execution.provider, "Test Provider")
         self.assertEqual(self.task.status, Task.Status.IN_REVIEW)
         generate.assert_called_once()
 
