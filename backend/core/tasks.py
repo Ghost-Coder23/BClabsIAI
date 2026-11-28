@@ -1,0 +1,56 @@
+from celery import shared_task
+from django.utils import timezone
+
+from .models import AgentExecution
+from .services.ai_provider import AIProviderError, generate_agent_response
+
+
+@shared_task(bind=True, max_retries=2, default_retry_delay=15)
+def execute_agent_task(self, execution_id):
+    execution = AgentExecution.objects.select_related("agent", "agent__department", "task", "task__project").get(pk=execution_id)
+    if execution.status not in (AgentExecution.Status.QUEUED, AgentExecution.Status.RUNNING):
+        return execution.status
+
+    execution.status = AgentExecution.Status.RUNNING
+    execution.started_at = execution.started_at or timezone.now()
+    execution.attempts += 1
+    execution.error_message = ""
+    execution.save(update_fields=["status", "started_at", "attempts", "error_message", "updated_at"])
+
+    system_prompt = (
+        f"You are {execution.agent.name}, the {execution.agent.role} in the "
+        f"{execution.agent.department.name} department at BC Labs. "
+        f"Your responsibilities are: {execution.agent.responsibilities}. "
+        f"Your description is: {execution.agent.description}. "
+        "You are operating in a controlled environment. Do not claim to have changed files, "
+        "contacted people, deployed software, or used tools. You may only analyze and produce "
+        "a written result. Be clear about assumptions and next steps."
+    )
+    user_prompt = (
+        f"Project: {execution.task.project.name}\n"
+        f"Task: {execution.task.title}\n"
+        f"Task details: {execution.task.description}\n\n"
+        f"Execution instructions: {execution.input_prompt}"
+    )
+    try:
+        response, model = generate_agent_response(
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            model=execution.agent.preferred_model if execution.agent.model_policy == "fixed" and execution.agent.preferred_model else None,
+        )
+        execution.output_text = response
+        execution.model = model
+        execution.provider = "openai-compatible"
+        execution.status = AgentExecution.Status.SUCCEEDED
+        execution.finished_at = timezone.now()
+        execution.save(update_fields=["output_text", "model", "provider", "status", "finished_at", "updated_at"])
+        if execution.task.status not in (execution.task.Status.DONE, execution.task.Status.CANCELLED):
+            execution.task.status = execution.task.Status.IN_REVIEW
+            execution.task.save(update_fields=["status", "updated_at"])
+        return execution.status
+    except AIProviderError as exc:
+        execution.error_message = str(exc)
+        execution.status = AgentExecution.Status.FAILED
+        execution.finished_at = timezone.now()
+        execution.save(update_fields=["error_message", "status", "finished_at", "updated_at"])
+        return execution.status
