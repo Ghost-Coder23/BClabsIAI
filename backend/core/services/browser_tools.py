@@ -1,0 +1,183 @@
+import ipaddress
+import json
+import re
+from pathlib import Path
+from urllib.parse import urlparse
+
+from django.conf import settings
+from django.utils import timezone
+
+
+READ_ONLY_TOOLS = {
+    "browser.navigate",
+    "browser.wait",
+    "browser.extract_text",
+    "browser.screenshot",
+}
+WRITE_TOOLS = {
+    "browser.click",
+    "browser.fill",
+    "browser.select",
+    "browser.press",
+}
+TOOL_NAMES = READ_ONLY_TOOLS | WRITE_TOOLS
+
+
+class BrowserToolError(Exception):
+    pass
+
+
+def _allowed_host(hostname):
+    if not hostname:
+        return False
+    host = hostname.rstrip(".").lower()
+    try:
+        ipaddress.ip_address(host)
+        return False
+    except ValueError:
+        pass
+    return any(host == domain or host.endswith("." + domain) for domain in settings.BROWSER_ALLOWED_DOMAINS)
+
+
+def validate_navigation_url(value):
+    if not isinstance(value, str) or len(value) > 2048:
+        raise BrowserToolError("Browser navigation requires a valid URL.")
+    parsed = urlparse(value)
+    if parsed.scheme != "https" or parsed.username or parsed.password or not _allowed_host(parsed.hostname):
+        raise BrowserToolError("Navigation is blocked. Use HTTPS on a domain explicitly allowed by the Chairman.")
+    return value
+
+
+def _validate_action(action, allowed_tools):
+    if not isinstance(action, dict):
+        raise BrowserToolError("Every browser action must be an object.")
+    tool = action.get("tool")
+    if tool not in TOOL_NAMES:
+        raise BrowserToolError(f"Unsupported browser tool: {tool!r}.")
+    if tool not in allowed_tools:
+        raise BrowserToolError(f"The assigned agent is not permitted to use {tool}.")
+    allowed_keys = {
+        "browser.navigate": {"tool", "url"},
+        "browser.click": {"tool", "text", "role", "name"},
+        "browser.fill": {"tool", "label", "placeholder", "value"},
+        "browser.select": {"tool", "label", "value"},
+        "browser.press": {"tool", "key"},
+        "browser.wait": {"tool", "milliseconds"},
+        "browser.extract_text": {"tool"},
+        "browser.screenshot": {"tool"},
+    }[tool]
+    if set(action) - allowed_keys:
+        raise BrowserToolError(f"Unexpected parameters supplied to {tool}.")
+    if tool == "browser.navigate":
+        validate_navigation_url(action.get("url"))
+    elif tool == "browser.click":
+        if not action.get("text") and not (action.get("role") and action.get("name")):
+            raise BrowserToolError("browser.click requires text or a role and name.")
+    elif tool == "browser.fill":
+        if not (action.get("label") or action.get("placeholder")) or not isinstance(action.get("value"), str):
+            raise BrowserToolError("browser.fill requires a label or placeholder and a string value.")
+    elif tool == "browser.select":
+        if not action.get("label") or not isinstance(action.get("value"), str):
+            raise BrowserToolError("browser.select requires a label and a string value.")
+    elif tool == "browser.press":
+        if action.get("key") not in {"Enter", "Tab", "Escape", "ArrowDown", "ArrowUp"}:
+            raise BrowserToolError("That keyboard key is not enabled.")
+    elif tool == "browser.wait":
+        milliseconds = action.get("milliseconds", 500)
+        if not isinstance(milliseconds, int) or not 0 <= milliseconds <= 5000:
+            raise BrowserToolError("Wait duration must be between 0 and 5000 milliseconds.")
+    return action
+
+
+def validate_browser_plan(plan, allowed_tools):
+    if not isinstance(plan, dict) or not isinstance(plan.get("actions"), list):
+        raise BrowserToolError("The AI did not return a valid browser action plan.")
+    actions = plan["actions"]
+    if not actions or len(actions) > settings.BROWSER_MAX_ACTIONS:
+        raise BrowserToolError(f"A browser plan must contain between 1 and {settings.BROWSER_MAX_ACTIONS} actions.")
+    validated = [_validate_action(action, set(allowed_tools or [])) for action in actions]
+    return {
+        "goal": str(plan.get("goal", "Browser task"))[:300],
+        "actions": validated,
+        "requires_approval": any(action["tool"] in WRITE_TOOLS for action in validated),
+    }
+
+
+def parse_browser_plan(response, allowed_tools):
+    text = response.strip()
+    if text.startswith("```"):
+        text = re.sub(r"^\`\`\`(?:json)?\s*|\s*\`\`\`$", "", text, flags=re.IGNORECASE)
+    try:
+        plan = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise BrowserToolError("The AI returned invalid JSON instead of a browser action plan.") from exc
+    return validate_browser_plan(plan, allowed_tools)
+
+
+def run_browser_plan(plan, execution_id):
+    from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
+
+    evidence_dir = Path(settings.BASE_DIR) / "browser_evidence"
+    evidence_dir.mkdir(parents=True, exist_ok=True)
+    results = []
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True, args=["--no-sandbox"])
+        context_options = {}
+        state_path = getattr(settings, "BROWSER_STORAGE_STATE_PATH", "")
+        if state_path and Path(state_path).is_file():
+            context_options["storage_state"] = state_path
+        context = browser.new_context(**context_options)
+        page = context.new_page()
+        page.set_default_timeout(settings.BROWSER_ACTION_TIMEOUT_MS)
+
+        def guard_navigation(route):
+            request = route.request
+            if request.is_navigation_request() and request.frame == page.main_frame:
+                try:
+                    validate_navigation_url(request.url)
+                except BrowserToolError:
+                    route.abort()
+                    return
+            route.continue_()
+
+        page.route("**/*", guard_navigation)
+        try:
+            for index, action in enumerate(plan["actions"], start=1):
+                tool = action["tool"]
+                detail = {"step": index, "tool": tool, "status": "completed"}
+                try:
+                    if tool == "browser.navigate":
+                        response = page.goto(action["url"], wait_until="domcontentloaded", timeout=30000)
+                        if response and response.status >= 400:
+                            raise BrowserToolError(f"Navigation returned HTTP {response.status}.")
+                        detail["url"] = page.url
+                        detail["title"] = page.title()[:200]
+                    elif tool == "browser.click":
+                        locator = page.get_by_text(action["text"], exact=True) if action.get("text") else page.get_by_role(action["role"], name=action["name"])
+                        locator.first.click()
+                    elif tool == "browser.fill":
+                        locator = page.get_by_label(action["label"]) if action.get("label") else page.get_by_placeholder(action["placeholder"])
+                        locator.fill(action["value"])
+                    elif tool == "browser.select":
+                        page.get_by_label(action["label"]).select_option(label=action["value"])
+                    elif tool == "browser.press":
+                        page.keyboard.press(action["key"])
+                    elif tool == "browser.wait":
+                        page.wait_for_timeout(action.get("milliseconds", 500))
+                    elif tool == "browser.extract_text":
+                        detail["text"] = page.locator("body").inner_text()[:settings.BROWSER_MAX_TEXT_CHARS]
+                        detail["url"] = page.url
+                    elif tool == "browser.screenshot":
+                        image_path = evidence_dir / f"execution-{execution_id}-step-{index}.png"
+                        page.screenshot(path=str(image_path), full_page=True)
+                        detail["evidence_path"] = str(image_path.relative_to(settings.BASE_DIR))
+                    results.append(detail)
+                except (PlaywrightTimeoutError, Exception) as exc:
+                    detail["status"] = "failed"
+                    detail["error"] = str(exc)[:500]
+                    results.append(detail)
+                    break
+        finally:
+            context.close()
+            browser.close()
+    return results
