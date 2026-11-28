@@ -213,3 +213,5 @@
 
 .browser-evidence-link{grid-column:2;display:inline-flex;align-items:center;gap:5px;width:max-content;color:#665bbd;font-size:9px;text-decoration:none}
 .browser-evidence-link:hover{text-decoration:underline}
+
+.agent-edit-button{padding:6px 10px;font-size:9px}
