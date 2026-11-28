@@ -3,6 +3,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from .models import AgentExecution
+from .audit import record_execution_event
 from .services.ai_provider import AIProviderError, generate_agent_response
 
 
@@ -23,6 +24,10 @@ def execute_agent_task(self, execution_id):
         execution.attempts += 1
         execution.error_message = ""
         execution.save(update_fields=["status", "started_at", "attempts", "error_message", "updated_at"])
+        record_execution_event(
+            execution, AgentExecution.EventType.STARTED, "Worker started execution.",
+            details={"attempt": execution.attempts},
+        )
 
     system_prompt = (
         f"You are {execution.agent.name}, the {execution.agent.role} in the "
@@ -60,21 +65,41 @@ def execute_agent_task(self, execution_id):
         execution.status = AgentExecution.Status.SUCCEEDED
         execution.finished_at = timezone.now()
         execution.save(update_fields=["output_text", "model", "provider", "routing_reason", "prompt_tokens", "completion_tokens", "total_tokens", "usage_reported", "estimated_cost_usd", "latency_ms", "status", "finished_at", "updated_at"])
+        record_execution_event(
+            execution, AgentExecution.EventType.SUCCEEDED, "Execution completed successfully.",
+            details={"provider": provider_name, "model": model, "attempt": execution.attempts,
+                     "total_tokens": execution.total_tokens},
+        )
         if execution.task.status not in (execution.task.Status.DONE, execution.task.Status.CANCELLED):
             execution.task.status = execution.task.Status.IN_REVIEW
             execution.task.save(update_fields=["status", "updated_at"])
         return execution.status
     except AIProviderError as exc:
         execution.error_message = str(exc)
+        record_execution_event(
+            execution, AgentExecution.EventType.PROVIDER_ATTEMPT_FAILED,
+            "An AI provider route failed.",
+            details={"attempt": execution.attempts, "retryable": exc.retryable,
+                     "error": str(exc)[:500]},
+        )
         if exc.retryable and self.request.retries < self.max_retries:
             execution.status = AgentExecution.Status.QUEUED
             execution.finished_at = None
             execution.started_at = None
             execution.save(update_fields=["error_message", "status", "finished_at", "started_at", "updated_at"])
+            record_execution_event(
+                execution, AgentExecution.EventType.RETRY_SCHEDULED,
+                "Transient provider failure; execution returned to the queue.",
+                details={"attempt": execution.attempts, "next_retry": self.request.retries + 1},
+            )
             raise self.retry(exc=exc)
         execution.status = AgentExecution.Status.FAILED
         execution.finished_at = timezone.now()
         execution.save(update_fields=["error_message", "status", "finished_at", "updated_at"])
+        record_execution_event(
+            execution, AgentExecution.EventType.FAILED, "Execution failed.",
+            details={"attempt": execution.attempts, "error": str(exc)[:500]},
+        )
         return execution.status
 
 
@@ -118,6 +143,12 @@ def recover_stale_agent_executions():
                 "status", "started_at", "finished_at", "recovery_count",
                 "error_message", "updated_at",
             ])
+            record_execution_event(
+                execution, AgentExecution.EventType.RECOVERED,
+                "Stale worker lease expired; execution was requeued.",
+                details={"recovery_count": execution.recovery_count,
+                         "previous_attempts": execution.attempts},
+            )
             recovered_ids.append(execution.pk)
 
         for execution_id in recovered_ids:
