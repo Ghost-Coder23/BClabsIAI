@@ -23,7 +23,7 @@ def execute_browser_agent_task(celery_task, execution):
                 '{"goal":"short goal","actions":[{"tool":"browser.navigate","url":"https://..."}]}. '
                 "Available tools and exact parameters: browser.navigate(url HTTPS), browser.click(text OR role+name), "
                 "browser.fill(label OR placeholder, value), browser.select(label, value), "
-                "browser.press(key), browser.wait(milliseconds), browser.extract_text(), browser.screenshot(). "
+                "browser.press(key), browser.wait(milliseconds), browser.extract_text(), browser.screenshot(), browser.print_pdf(). "
                 "Do not invent URLs, page controls, record values, or success. Start with navigation only when "
                 "a known URL is supplied in the request or task details. If the target application or required "
                 "details are missing, return one browser.extract_text action only if already on a page; otherwise "
