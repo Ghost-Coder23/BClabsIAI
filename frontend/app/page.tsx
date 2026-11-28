@@ -8,10 +8,10 @@ import { Activity, ArrowUpRight, Bot, BriefcaseBusiness, CircleAlert, Command, C
 type Health = { status: string; service: string; database: string; timestamp: string };
 type Summary = { departments: number; agents: number; active_agents: number; paused_agents: number; draft_agents: number; projects: number; active_projects: number; open_tasks: number; tasks_in_progress: number };
 const navigation = [
-  { label: "Overview", icon: LayoutDashboard, active: true },
-  { label: "AI Workforce", icon: Bot }, { label: "Projects", icon: BriefcaseBusiness },
-  { label: "Task Centre", icon: Workflow }, { label: "Approvals", icon: ShieldCheck },
-  { label: "AI Models", icon: Cpu }, { label: "Integrations", icon: Network }, { label: "Settings", icon: Settings2 },
+  { label: "Overview", icon: LayoutDashboard, active: true, href: "/" },
+  { label: "AI Workforce", icon: Bot, href: "/agents" }, { label: "Projects", icon: BriefcaseBusiness, href: "/projects" },
+  { label: "Task Centre", icon: Workflow, href: "/projects" }, { label: "Approvals", icon: ShieldCheck, href: "#" },
+  { label: "AI Models", icon: Cpu, href: "/models" }, { label: "Integrations", icon: Network, href: "#" }, { label: "Settings", icon: Settings2, href: "#" },
 ];
 function MetricCard({ label, value, note, icon: Icon }: { label: string; value: string; note: string; icon: React.ElementType }) {
   return <article className="metric-card"><div className="metric-top"><span>{label}</span><span className="metric-icon"><Icon size={17}/></span></div><strong>{value}</strong><small>{note}</small></article>;
@@ -37,7 +37,7 @@ export default function Home() {
       <div className="workspace-label">WORKSPACE</div>
       <div className="workspace-switch"><div className="workspace-avatar">BC</div><div><b>BC Labs</b><span>Headquarters</span></div><span className="switch-dots">•••</span></div>
       <div className="nav-label">COMMAND</div>
-      <nav className="navigation">{navigation.map(({label,icon:Icon,active})=><a className={active?"nav-item active":"nav-item"} href={label==="AI Workforce"?"/agents":label==="Projects"?"/projects":label==="Task Centre"?"/projects":label==="Overview"?"/":"#"} key={label}><Icon size={18}/><span>{label}</span>{label==="Approvals"&&<i className="nav-count">0</i>}</a>)}</nav>
+      <nav className="navigation">{navigation.map(({label,icon:Icon,active,href})=><a className={active?"nav-item active":"nav-item"} href={href} key={label}><Icon size={18}/><span>{label}</span>{label==="Approvals"&&<i className="nav-count">0</i>}</a>)}</nav>
       <div className="sidebar-bottom">
         <div className="system-card"><div className="system-card-icon"><Activity size={16}/></div><div><b>System status</b><span>{health?.status==="ok"?"All systems operational":healthError?"API connection unavailable":"Checking services…"}</span></div><i className={health?.status==="ok"?"status-dot":"status-dot pending"}/></div>
         <div className="profile"><div className="profile-avatar">BC</div><div><b>Chairman</b><span>Executive access</span></div><span className="profile-menu">•••</span></div>
