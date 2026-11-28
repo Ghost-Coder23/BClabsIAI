@@ -79,9 +79,10 @@ The read-only event endpoint remains available at:
 
 ```http
 GET /api/executions/{id}/events/
+GET /api/executions/{id}/evidence/?step=3
 ```
 
-The execution detail includes `tool_plan` and `tool_results`. Screenshot evidence paths are returned in the result metadata; a permission-checked evidence download endpoint is a follow-up item.
+The evidence endpoint only serves a screenshot or PDF already recorded against that execution, checks that the file remains inside the configured evidence directory, and requires Chairman authentication. The execution detail includes `tool_plan` and `tool_results`.
 
 ## Current limitations
 
