@@ -23,6 +23,8 @@ type Execution = {
   agent_name: string;
   requested_by_username: string;
   status: "awaiting_approval" | "queued" | "running" | "succeeded" | "failed" | "cancelled";
+  execution_mode: "text" | "browser";
+  tool_plan: { goal?: string; actions?: Array<Record<string, unknown>>; requires_approval?: boolean };
   input_prompt: string;
   output_text: string;
   error_message: string;
@@ -167,6 +169,7 @@ export default function ApprovalsPage() {
                   </div>
                   <h3>{item.task_title}</h3>
                   <p className="approval-prompt">{item.input_prompt}</p>
+                  {item.execution_mode === "browser" && item.tool_plan?.actions?.length ? <div className="approval-browser-plan"><div><b>PROPOSED BROWSER ACTIONS</b><span>{item.tool_plan.goal}</span></div>{item.tool_plan.actions.map((action, index) => <pre key={index}>{index + 1}. {JSON.stringify(action, null, 2)}</pre>)}</div> : null}
                   <div className="approval-card-foot">
                     <span>Request #{item.id} · {new Date(item.created_at).toLocaleString()}</span>
                     <div className="approval-actions">
