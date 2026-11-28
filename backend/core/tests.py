@@ -247,7 +247,7 @@ class AgentExecutionApiTests(TestCase):
         )
         self.assertEqual(response.status_code, 400)
 
-    @patch("core.tasks.generate_agent_response", return_value=("Requirements analysis complete.", "test-model", "Test Provider"))
+    @patch("core.tasks.generate_agent_response", return_value=("Requirements analysis complete.", "test-model", "Test Provider", {"prompt_tokens": 100, "completion_tokens": 40, "total_tokens": 140, "usage_reported": True, "estimated_cost_usd": "0.00010000", "latency_ms": 250, "routing_reason": "Test route"}))
     def test_worker_saves_agent_output_and_moves_task_to_review(self, generate):
         execution = AgentExecution.objects.create(
             task=self.task,
@@ -263,6 +263,13 @@ class AgentExecutionApiTests(TestCase):
         self.assertEqual(execution.output_text, "Requirements analysis complete.")
         self.assertEqual(execution.model, "test-model")
         self.assertEqual(execution.provider, "Test Provider")
+        self.assertEqual(execution.prompt_tokens, 100)
+        self.assertEqual(execution.completion_tokens, 40)
+        self.assertEqual(execution.total_tokens, 140)
+        self.assertTrue(execution.usage_reported)
+        self.assertEqual(execution.estimated_cost_usd, "0.00010000")
+        self.assertEqual(execution.latency_ms, 250)
+        self.assertEqual(execution.routing_reason, "Test route")
         self.assertEqual(self.task.status, Task.Status.IN_REVIEW)
         generate.assert_called_once()
 
@@ -360,3 +367,115 @@ class AIModelManagementTests(TestCase):
         result = generate_agent_response(system_prompt="System", user_prompt="Hello")
         self.assertEqual(result, ("Configured model response", "configured-chat-model", "Configured Provider"))
         self.assertEqual(request_json.call_args.args[0], "https://api.example.test/v1/chat/completions")
+
+
+class AIUsageAndRoutingTests(TestCase):
+    def setUp(self):
+        self.admin = get_user_model().objects.create_superuser(
+            username="usage-chairman", email="usage@example.test", password="test-only-password"
+        )
+        self.api = APIClient()
+        self.api.force_authenticate(user=self.admin)
+        self.encryption_key = Fernet.generate_key().decode()
+        self.key_patch = patch.dict(os.environ, {"AI_ENCRYPTION_KEY": self.encryption_key})
+        self.key_patch.start()
+        self.addCleanup(self.key_patch.stop)
+        self.department = Department.objects.create(name="Usage Software", slug="usage-software")
+        self.agent = Agent.objects.create(
+            name="Software Developer", slug="usage-software-developer",
+            department=self.department, role="Software Developer",
+            status=Agent.Status.ACTIVE, model_policy=Agent.ModelPolicy.SMART,
+        )
+        self.project = Project.objects.create(name="Usage Project", created_by=self.admin)
+        self.task = Task.objects.create(
+            project=self.project, title="Implement Django API endpoint",
+            description="Write and test backend code.", assigned_agent=self.agent,
+            created_by=self.admin,
+        )
+
+    def make_provider(self, name, slug, default=False):
+        return AIProvider.objects.create(
+            name=name, slug=slug, base_url=f"https://{slug}.example.test/v1",
+            api_key_encrypted=encrypt_api_key(f"secret-{slug}"), is_active=True, is_default=default,
+        )
+
+    def test_smart_router_prefers_free_model_and_records_usage(self):
+        paid_provider = self.make_provider("Paid Provider", "paid-provider", default=True)
+        free_provider = self.make_provider("Free Provider", "free-provider")
+        AIModel.objects.create(
+            provider=paid_provider, model_id="paid-coder", display_name="Paid Coder",
+            capabilities=["text", "coding", "reasoning"], pricing_status=AIModel.PricingStatus.PAID,
+            input_cost_per_million="1.000000", output_cost_per_million="2.000000", is_default=True,
+        )
+        AIModel.objects.create(
+            provider=free_provider, model_id="free-coder", display_name="Free Coder",
+            capabilities=["text", "coding", "reasoning"], pricing_status=AIModel.PricingStatus.FREE,
+        )
+        response_payload = {
+            "choices": [{"message": {"content": "Implemented the endpoint plan."}}],
+            "usage": {"prompt_tokens": 120, "completion_tokens": 80, "total_tokens": 200},
+        }
+        with patch("core.services.ai_provider._request_json", return_value=response_payload) as request:
+            from .services.ai_provider import generate_agent_response
+            result = generate_agent_response(
+                system_prompt="You are a developer.", user_prompt="Build this API.",
+                agent=self.agent, task=self.task,
+            )
+        self.assertEqual(result[1], "free-coder")
+        self.assertEqual(result[2], "Free Provider")
+        self.assertEqual(result[3]["total_tokens"], 200)
+        self.assertEqual(result[3]["estimated_cost_usd"], 0)
+        self.assertIn("coding", result[3]["routing_reason"])
+        self.assertIn("free-provider.example.test", request.call_args.args[0])
+
+    def test_smart_router_falls_back_after_provider_rate_limit(self):
+        first = self.make_provider("First Free", "first-free", default=True)
+        second = self.make_provider("Second Free", "second-free")
+        AIModel.objects.create(
+            provider=first, model_id="free-first", capabilities=["text", "coding"],
+            pricing_status=AIModel.PricingStatus.FREE,
+        )
+        AIModel.objects.create(
+            provider=second, model_id="free-second", capabilities=["text", "coding"],
+            pricing_status=AIModel.PricingStatus.FREE,
+        )
+        from .services.ai_provider import AIProviderError, generate_agent_response
+        payload = {
+            "choices": [{"message": {"content": "Fallback worked."}}],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+        }
+        with patch("core.services.ai_provider._request_json", side_effect=[AIProviderError("Rate limited"), payload]) as request:
+            result = generate_agent_response(
+                system_prompt="System", user_prompt="Build code", agent=self.agent, task=self.task,
+            )
+        self.assertEqual(result[1], "free-second")
+        self.assertIn("Automatic fallback", result[3]["routing_reason"])
+        self.assertEqual(request.call_count, 2)
+
+    def test_unknown_pricing_is_not_reported_as_free(self):
+        provider = self.make_provider("Unknown Provider", "unknown-provider", default=True)
+        model = AIModel.objects.create(
+            provider=provider, model_id="unknown-model", capabilities=["text", "coding"],
+            pricing_status=AIModel.PricingStatus.UNKNOWN,
+        )
+        from .services.ai_provider import _usage_details
+        details = _usage_details(
+            {"usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}},
+            model, 100, "test",
+        )
+        self.assertIsNone(details["estimated_cost_usd"])
+
+    def test_usage_summary_reports_tokens_and_unknown_costs(self):
+        execution = AgentExecution.objects.create(
+            task=self.task, agent=self.agent, requested_by=self.admin,
+            input_prompt="Test", status=AgentExecution.Status.SUCCEEDED,
+            provider="Free Provider", model="free-coder",
+            prompt_tokens=120, completion_tokens=80, total_tokens=200,
+            usage_reported=True, estimated_cost_usd="0.00000000", latency_ms=250,
+        )
+        response = self.api.get("/api/usage/summary/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["totals"]["total_tokens"], 200)
+        self.assertEqual(response.data["totals"]["executions"], 1)
+        self.assertEqual(response.data["totals"]["estimated_cost_usd"], "0E-8")
+        self.assertEqual(response.data["by_model"][0]["model"], "free-coder")
