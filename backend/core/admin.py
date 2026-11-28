@@ -41,10 +41,10 @@ class TaskAdmin(admin.ModelAdmin):
 
 @admin.register(AgentExecution)
 class AgentExecutionAdmin(admin.ModelAdmin):
-    list_display = ("id", "agent", "task", "status", "attempts", "created_at", "finished_at")
+    list_display = ("id", "agent", "task", "status", "provider", "model", "total_tokens", "estimated_cost_usd", "attempts", "created_at", "finished_at")
     list_filter = ("status", "provider", "created_at")
     search_fields = ("agent__name", "task__title", "error_message")
-    readonly_fields = ("created_at", "updated_at", "started_at", "finished_at", "output_text", "error_message")
+    readonly_fields = ("created_at", "updated_at", "started_at", "finished_at", "output_text", "error_message", "prompt_tokens", "completion_tokens", "total_tokens", "estimated_cost_usd", "routing_reason")
 
 
 @admin.register(AIProvider)
@@ -57,6 +57,6 @@ class AIProviderAdmin(admin.ModelAdmin):
 
 @admin.register(AIModel)
 class AIModelAdmin(admin.ModelAdmin):
-    list_display = ("model_id", "display_name", "provider", "is_enabled", "is_default", "input_cost_per_million", "output_cost_per_million")
-    list_filter = ("provider", "is_enabled", "is_default")
+    list_display = ("model_id", "display_name", "provider", "is_enabled", "is_default", "input_cost_per_million", "output_cost_per_million", "pricing_status")
+    list_filter = ("provider", "pricing_status", "is_enabled", "is_default")
     search_fields = ("model_id", "display_name", "provider__name")
