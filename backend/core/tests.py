@@ -2,7 +2,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, Client
 from rest_framework.test import APIClient
 
-from .models import Agent, Department
+from .models import Agent, Department, Project, Task
 
 
 class HealthEndpointTests(TestCase):
