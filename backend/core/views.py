@@ -6,8 +6,9 @@ from rest_framework import permissions, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
 
-from .models import AIModel, AIProvider, Agent, AgentExecution, Department, Project, Task
-from .serializers import AIModelSerializer, AIProviderSerializer, AgentExecutionSerializer, AgentSerializer, DepartmentSerializer, ProjectSerializer, TaskSerializer
+from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, Department, Project, Task
+from .serializers import AIModelSerializer, AIProviderSerializer, AgentExecutionEventSerializer, AgentExecutionSerializer, AgentSerializer, DepartmentSerializer, ProjectSerializer, TaskSerializer
+from .audit import record_execution_event
 
 
 @api_view(["GET"])
@@ -115,6 +116,12 @@ class AgentExecutionViewSet(viewsets.ModelViewSet):
             input_prompt=prompt,
             status=AgentExecution.Status.AWAITING_APPROVAL if approval_required else AgentExecution.Status.QUEUED,
         )
+        record_execution_event(
+            execution,
+            AgentExecution.EventType.AWAITING_APPROVAL if approval_required else AgentExecution.EventType.QUEUED,
+            "Execution request submitted for Chairman approval." if approval_required else "Execution request queued.",
+            actor=request.user,
+        )
         if not approval_required:
             from .tasks import execute_agent_task
             try:
@@ -124,6 +131,11 @@ class AgentExecutionViewSet(viewsets.ModelViewSet):
                 execution.error_message = "The background worker is unavailable. Start the Celery worker and try again."
                 execution.finished_at = timezone.now()
                 execution.save(update_fields=["status", "error_message", "finished_at", "updated_at"])
+                record_execution_event(
+                    execution, AgentExecution.EventType.FAILED,
+                    "Execution could not be queued because the background worker was unavailable.",
+                    actor=request.user,
+                )
                 return Response(AgentExecutionSerializer(execution).data, status=503)
         return Response(AgentExecutionSerializer(execution).data, status=202)
 
@@ -136,6 +148,10 @@ class AgentExecutionViewSet(viewsets.ModelViewSet):
         execution.error_message = "Rejected by Chairman."
         execution.finished_at = timezone.now()
         execution.save(update_fields=["status", "error_message", "finished_at", "updated_at"])
+        record_execution_event(
+            execution, AgentExecution.EventType.REJECTED, "Chairman rejected the execution request.",
+            actor=request.user,
+        )
         return Response(AgentExecutionSerializer(execution).data)
 
     @action(detail=True, methods=["post"])
@@ -146,6 +162,14 @@ class AgentExecutionViewSet(viewsets.ModelViewSet):
         execution.approved_by = request.user
         execution.status = AgentExecution.Status.QUEUED
         execution.save(update_fields=["approved_by", "status", "updated_at"])
+        record_execution_event(
+            execution, AgentExecution.EventType.APPROVED, "Chairman approved the execution request.",
+            actor=request.user,
+        )
+        record_execution_event(
+            execution, AgentExecution.EventType.QUEUED, "Approved execution added to the worker queue.",
+            actor=request.user,
+        )
         from .tasks import execute_agent_task
         try:
             execute_agent_task.delay(execution.pk)
@@ -154,8 +178,19 @@ class AgentExecutionViewSet(viewsets.ModelViewSet):
             execution.error_message = "The background worker is unavailable. Start the Celery worker and try again."
             execution.finished_at = timezone.now()
             execution.save(update_fields=["status", "error_message", "finished_at", "updated_at"])
+            record_execution_event(
+                execution, AgentExecution.EventType.FAILED,
+                "Approved execution could not be queued because the background worker was unavailable.",
+                actor=request.user,
+            )
             return Response(AgentExecutionSerializer(execution).data, status=503)
         return Response(AgentExecutionSerializer(execution).data, status=202)
+
+    @action(detail=True, methods=["get"])
+    def events(self, request, pk=None):
+        execution = self.get_object()
+        events = execution.events.select_related("actor").all()
+        return Response(AgentExecutionEventSerializer(events, many=True).data)
 
 
 class AIProviderViewSet(viewsets.ModelViewSet):
