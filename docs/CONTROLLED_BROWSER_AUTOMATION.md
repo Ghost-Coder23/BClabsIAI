@@ -30,6 +30,15 @@ BROWSER_EVIDENCE_DIR=/app/browser_evidence
 
 Docker Compose mounts persistent volumes for browser session state and evidence. The Playwright Chromium browser is installed in the backend image used by the Celery worker.
 
+After setting the variables in `.env`, rebuild and restart the backend and worker so the Chromium-enabled image and settings are loaded:
+
+```bash
+docker compose build backend worker
+docker compose up -d backend worker
+```
+
+The worker must be running for queued browser jobs to execute. The backend and worker share the evidence volume; the worker also mounts the private browser profile volume.
+
 ### Authenticated ERP sessions
 
 The worker can load a Playwright storage-state JSON file from `BROWSER_STORAGE_STATE_PATH`. This file may contain session cookies and tokens and must be treated like a password:
