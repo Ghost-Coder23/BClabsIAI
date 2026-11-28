@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { apiRequest, signOut } from "@/lib/api";
 import { Activity, ArrowUpRight, Bot, BriefcaseBusiness, CircleAlert, Command, Cpu, LayoutDashboard, Network, Settings2, ShieldCheck, Sparkles, Workflow } from "lucide-react";
 
 type Health = { status: string; service: string; database: string; timestamp: string };
+type Summary = { departments: number; agents: number; active_agents: number; paused_agents: number; draft_agents: number };
 const navigation = [
   { label: "Overview", icon: LayoutDashboard, active: true },
   { label: "AI Workforce", icon: Bot }, { label: "Projects", icon: BriefcaseBusiness },
@@ -28,19 +31,19 @@ export default function Home() {
       <div className="workspace-label">WORKSPACE</div>
       <div className="workspace-switch"><div className="workspace-avatar">BC</div><div><b>BC Labs</b><span>Headquarters</span></div><span className="switch-dots">•••</span></div>
       <div className="nav-label">COMMAND</div>
-      <nav className="navigation">{navigation.map(({label,icon:Icon,active})=><a className={active?"nav-item active":"nav-item"} href="#" key={label}><Icon size={18}/><span>{label}</span>{label==="Approvals"&&<i className="nav-count">0</i>}</a>)}</nav>
+      <nav className="navigation">{navigation.map(({label,icon:Icon,active})=><a className={active?"nav-item active":"nav-item"} href={label==="AI Workforce"?"/agents":label==="Overview"?"/":"#"} key={label}><Icon size={18}/><span>{label}</span>{label==="Approvals"&&<i className="nav-count">0</i>}</a>)}</nav>
       <div className="sidebar-bottom">
         <div className="system-card"><div className="system-card-icon"><Activity size={16}/></div><div><b>System status</b><span>{health?.status==="ok"?"All systems operational":healthError?"API connection unavailable":"Checking services…"}</span></div><i className={health?.status==="ok"?"status-dot":"status-dot pending"}/></div>
         <div className="profile"><div className="profile-avatar">BC</div><div><b>Chairman</b><span>Executive access</span></div><span className="profile-menu">•••</span></div>
       </div>
     </aside>
     <section className="main-area">
-      <header className="topbar"><div className="breadcrumb">BC LABS <span>/</span> COMMAND CENTRE</div><div className="topbar-right"><span className="environment"><i/> DEVELOPMENT</span><button className="icon-button" aria-label="Activity"><Activity size={18}/></button><div className="top-avatar">BC</div></div></header>
+      <header className="topbar"><div className="breadcrumb">BC LABS <span>/</span> COMMAND CENTRE</div><div className="topbar-right"><span className="environment"><i/> DEVELOPMENT</span><button className="icon-button" aria-label="Activity"><Activity size={18}/></button><button className="logout-button" onClick={async()=>{try{await signOut();}finally{router.replace("/login");}}}>Sign out</button><div className="top-avatar">BC</div></div></header>
       <div className="content">
         <div className="welcome-row"><div><div className="eyebrow"><Sparkles size={14}/> EXECUTIVE OVERVIEW</div><h1>Good morning, Chairman.</h1><p>Your company command centre is taking shape. Here&apos;s the current operational picture.</p></div><button className="primary-button" onClick={()=>window.location.reload()}><Activity size={16}/> Refresh overview</button></div>
         <div className="hero-panel"><div className="hero-orb orb-one"/><div className="hero-orb orb-two"/><div className="hero-content"><div className="hero-kicker"><span/> BC LABS AI · CONTROL PLANE</div><h2>One company.<br/><em>Intelligence at work.</em></h2><p>Coordinate your AI workforce, projects and operations from one intelligent command centre.</p><div className="hero-actions"><span className="hero-chip"><ShieldCheck size={14}/> Human-governed autonomy</span><span className="hero-chip"><Network size={14}/> Multi-project ready</span></div></div><div className="hero-visual"><div className="core-ring ring-a"/><div className="core-ring ring-b"/><div className="core-node"><Command size={34}/></div><div className="orbit-node node-a"><Bot size={17}/></div><div className="orbit-node node-b"><Workflow size={17}/></div><div className="orbit-node node-c"><Cpu size={17}/></div><div className="orbit-node node-d"><ShieldCheck size={17}/></div></div></div>
         <div className="section-heading"><div><h3>Business pulse</h3><p>Live metrics will populate as platform modules come online.</p></div><span className="muted-label">INITIAL SETUP</span></div>
-        <div className="metrics-grid"><MetricCard label="Active AI agents" value="—" note="Agent registry not configured" icon={Bot}/><MetricCard label="Active projects" value="—" note="Project workspace coming next" icon={BriefcaseBusiness}/><MetricCard label="Tasks in progress" value="—" note="Task engine coming next" icon={Workflow}/><MetricCard label="Pending approvals" value="0" note="Approval centre not configured" icon={ShieldCheck}/></div>
+        <div className="metrics-grid"><MetricCard label="Active AI agents" value={summary?String(summary.active_agents):"—"} note={summary?`${summary.agents} registered across ${summary.departments} departments`:"Loading workforce data"} icon={Bot}/><MetricCard label="Active projects" value="—" note="Project workspace coming next" icon={BriefcaseBusiness}/><MetricCard label="Tasks in progress" value="—" note="Task engine coming next" icon={Workflow}/><MetricCard label="Pending approvals" value="—" note="Approval centre coming next" icon={ShieldCheck}/></div>
         <div className="lower-grid">
           <section className="panel"><div className="panel-heading"><div><h3>Platform services</h3><p>Connectivity checks from your development environment.</p></div><span className="live-label"><i/> LIVE CHECK</span></div>
             <div className="service-row"><div className="service-icon"><Activity size={17}/></div><div className="service-info"><b>Django API</b><span>{health?.service||"bc-labs-ai-api"}</span></div><span className={health?.status==="ok"?"service-status good":"service-status pending"}>{apiState}</span></div>
