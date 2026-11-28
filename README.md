@@ -18,6 +18,7 @@ Deliver a usable first MVP by **31 December 2026**.
 - Smart model routing and compatible provider fallback
 - Projects, tasks and agent task assignment
 - Approval queue and audit trail
+- Controlled Playwright browser automation with per-agent tool permissions and Chairman approval for state-changing actions
 - Usage and cost tracking foundations
 - GitHub integration foundations
 - Background job processing and operational health
@@ -30,7 +31,7 @@ Deliver a usable first MVP by **31 December 2026**.
 | Frontend | Next.js |
 | Database | PostgreSQL |
 | Background jobs | Redis + Celery |
-| Browser QA | Playwright (later MVP phase) |
+| Browser automation / QA | Playwright (controlled tool registry) |
 | Deployment | Docker Compose |
 
 This is a modular-monolith starting point. Services will only be split out when real scale or isolation requirements justify it.
@@ -58,4 +59,4 @@ The project includes the Chairman dashboard foundation, department/agent registr
 
 ## Getting started
 
-See [Local Development Setup](docs/LOCAL_DEVELOPMENT.md) for Docker-based instructions to run the current scaffold.
+See [Local Development Setup](docs/LOCAL_DEVELOPMENT.md) for Docker-based instructions to run the current scaffold. For the browser execution safety model, configuration, and current limitations, read [Controlled Browser Automation](docs/CONTROLLED_BROWSER_AUTOMATION.md).
