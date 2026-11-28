@@ -167,6 +167,7 @@ def generate_agent_response(*, system_prompt, user_prompt, model=None, agent=Non
         if not candidates:
             raise AIProviderError(f"The fixed model '{fixed_model}' is not registered and connected.")
     else:
+        routing_reason = "Default provider configuration; using its default enabled model."
         candidates = list(AIModel.objects.select_related("provider").filter(
             is_enabled=True, provider__is_active=True, provider__is_default=True,
             provider__api_key_encrypted__gt="",
