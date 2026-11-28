@@ -3,7 +3,7 @@ from django.utils import timezone
 from .audit import record_execution_event
 from .models import AgentExecution, AgentExecutionEvent
 from .services.ai_provider import AIProviderError, generate_agent_response
-from .services.browser_tools import BrowserToolError, parse_browser_plan, run_browser_plan
+from .services.browser_tools import BrowserToolError, parse_browser_plan, run_browser_plan, validate_browser_plan
 
 
 def execute_browser_agent_task(celery_task, execution):
@@ -82,7 +82,16 @@ def execute_browser_agent_task(celery_task, execution):
                 "latency_ms", "output_text", "updated_at",
             ])
         else:
-            plan = execution.tool_plan
+            allowed_tools = [
+                tool for tool in (execution.agent.allowed_tools or [])
+                if isinstance(tool, str) and tool.startswith("browser.")
+            ]
+            plan = validate_browser_plan(execution.tool_plan, allowed_tools)
+            if (
+                plan["requires_approval"] or
+                execution.agent.autonomy_level == execution.agent.AutonomyLevel.APPROVAL_REQUIRED
+            ) and not execution.approved_by_id:
+                raise BrowserToolError("Chairman approval is required before these browser actions can run.")
 
         results = run_browser_plan(plan, execution.pk)
         execution.tool_results = results
