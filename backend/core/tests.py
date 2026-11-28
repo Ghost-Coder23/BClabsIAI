@@ -267,7 +267,7 @@ class AgentExecutionApiTests(TestCase):
         self.assertEqual(execution.completion_tokens, 40)
         self.assertEqual(execution.total_tokens, 140)
         self.assertTrue(execution.usage_reported)
-        self.assertEqual(execution.estimated_cost_usd, "0.00010000")
+        self.assertEqual(str(execution.estimated_cost_usd), "0.00010000")
         self.assertEqual(execution.latency_ms, 250)
         self.assertEqual(execution.routing_reason, "Test route")
         self.assertEqual(self.task.status, Task.Status.IN_REVIEW)
