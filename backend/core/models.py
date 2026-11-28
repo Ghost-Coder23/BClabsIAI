@@ -174,6 +174,39 @@ class AgentExecution(models.Model):
         return f"Execution #{self.pk} — {self.agent.name} — {self.status}"
 
 
+class AgentExecutionEvent(models.Model):
+    class EventType(models.TextChoices):
+        QUEUED = "queued", "Queued"
+        AWAITING_APPROVAL = "awaiting_approval", "Awaiting approval"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Rejected"
+        STARTED = "started", "Started"
+        PROVIDER_ATTEMPT_FAILED = "provider_attempt_failed", "Provider attempt failed"
+        RETRY_SCHEDULED = "retry_scheduled", "Retry scheduled"
+        RECOVERED = "recovered", "Recovered"
+        SUCCEEDED = "succeeded", "Succeeded"
+        FAILED = "failed", "Failed"
+
+    execution = models.ForeignKey(AgentExecution, on_delete=models.CASCADE, related_name="events")
+    event_type = models.CharField(max_length=40, choices=EventType.choices)
+    message = models.TextField(blank=True)
+    details = models.JSONField(default=dict, blank=True)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="agent_execution_events",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+        indexes = [
+            models.Index(fields=("execution", "created_at"), name="exec_event_timeline_idx"),
+        ]
+
+    def __str__(self):
+        return f"Execution #{self.execution_id}: {self.get_event_type_display()}"
+
+
 class AIProvider(models.Model):
     name = models.CharField(max_length=100)
     slug = models.SlugField(max_length=120, unique=True)
