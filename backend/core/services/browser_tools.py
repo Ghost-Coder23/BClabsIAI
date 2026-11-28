@@ -117,7 +117,7 @@ def parse_browser_plan(response, allowed_tools):
 def run_browser_plan(plan, execution_id):
     from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
 
-    evidence_dir = Path(settings.BASE_DIR) / "browser_evidence"
+    evidence_dir = Path(settings.BROWSER_EVIDENCE_DIR)
     evidence_dir.mkdir(parents=True, exist_ok=True)
     results = []
     with sync_playwright() as playwright:
@@ -170,7 +170,7 @@ def run_browser_plan(plan, execution_id):
                     elif tool == "browser.screenshot":
                         image_path = evidence_dir / f"execution-{execution_id}-step-{index}.png"
                         page.screenshot(path=str(image_path), full_page=True)
-                        detail["evidence_path"] = str(image_path.relative_to(settings.BASE_DIR))
+                        detail["evidence_path"] = str(image_path)
                     results.append(detail)
                 except (PlaywrightTimeoutError, Exception) as exc:
                     detail["status"] = "failed"
