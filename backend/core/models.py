@@ -164,3 +164,44 @@ class AgentExecution(models.Model):
 
     def __str__(self):
         return f"Execution #{self.pk} — {self.agent.name} — {self.status}"
+
+
+class AIProvider(models.Model):
+    name = models.CharField(max_length=100)
+    slug = models.SlugField(max_length=120, unique=True)
+    base_url = models.URLField(max_length=500)
+    api_key_encrypted = models.TextField(blank=True)
+    key_last_four = models.CharField(max_length=4, blank=True)
+    is_active = models.BooleanField(default=True)
+    is_default = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("name",)
+
+    def __str__(self):
+        return self.name
+
+
+class AIModel(models.Model):
+    provider = models.ForeignKey(AIProvider, on_delete=models.CASCADE, related_name="models")
+    model_id = models.CharField(max_length=160)
+    display_name = models.CharField(max_length=160, blank=True)
+    capabilities = models.JSONField(default=list, blank=True)
+    context_window = models.PositiveIntegerField(default=0)
+    input_cost_per_million = models.DecimalField(max_digits=12, decimal_places=6, default=0)
+    output_cost_per_million = models.DecimalField(max_digits=12, decimal_places=6, default=0)
+    is_enabled = models.BooleanField(default=True)
+    is_default = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("provider__name", "display_name", "model_id")
+        constraints = [
+            models.UniqueConstraint(fields=("provider", "model_id"), name="unique_provider_model_id"),
+        ]
+
+    def __str__(self):
+        return f"{self.provider.name}: {self.display_name or self.model_id}"
