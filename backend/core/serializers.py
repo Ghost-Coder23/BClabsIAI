@@ -49,6 +49,21 @@ class TaskSerializer(serializers.ModelSerializer):
 
 class AgentExecutionSerializer(serializers.ModelSerializer):
     agent_name = serializers.CharField(source="agent.name", read_only=True)
+    tool_results = serializers.SerializerMethodField()
+
+    def get_tool_results(self, obj):
+        # Evidence files are available only through the authenticated evidence endpoint.
+        # Never expose absolute filesystem paths in the execution API response.
+        safe_results = []
+        for result in obj.tool_results or []:
+            if not isinstance(result, dict):
+                continue
+            safe_result = dict(result)
+            evidence_path = safe_result.pop("evidence_path", None)
+            if evidence_path:
+                safe_result["has_evidence"] = True
+            safe_results.append(safe_result)
+        return safe_results
     task_title = serializers.CharField(source="task.title", read_only=True)
     requested_by_username = serializers.CharField(source="requested_by.get_username", read_only=True)
     approved_by_username = serializers.CharField(source="approved_by.get_username", read_only=True, allow_null=True)
