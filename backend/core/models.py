@@ -188,6 +188,8 @@ class AgentExecutionEvent(models.Model):
         APPROVED = "approved", "Approved"
         REJECTED = "rejected", "Rejected"
         STARTED = "started", "Started"
+        TOOL_COMPLETED = "tool_completed", "Browser tool completed"
+        TOOL_FAILED = "tool_failed", "Browser tool failed"
         PROVIDER_ATTEMPT_FAILED = "provider_attempt_failed", "Provider attempt failed"
         RETRY_SCHEDULED = "retry_scheduled", "Retry scheduled"
         RECOVERED = "recovered", "Recovered"
