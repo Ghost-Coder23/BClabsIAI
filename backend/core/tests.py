@@ -1,9 +1,12 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase, Client
 from unittest.mock import patch
+import os
+from cryptography.fernet import Fernet
 from rest_framework.test import APIClient
 
-from .models import Agent, AgentExecution, Department, Project, Task
+from .models import AIModel, AIProvider, Agent, AgentExecution, Department, Project, Task
+from .services.key_vault import decrypt_api_key
 
 
 class HealthEndpointTests(TestCase):
@@ -261,3 +264,75 @@ class AgentExecutionApiTests(TestCase):
         self.assertEqual(execution.model, "test-model")
         self.assertEqual(self.task.status, Task.Status.IN_REVIEW)
         generate.assert_called_once()
+
+
+class AIModelManagementTests(TestCase):
+    def setUp(self):
+        self.admin = get_user_model().objects.create_superuser(
+            username="model-chairman", email="models@example.test", password="test-only-password"
+        )
+        self.api = APIClient()
+        self.api.force_authenticate(user=self.admin)
+        self.encryption_key = Fernet.generate_key().decode()
+        self.key_patch = patch.dict(os.environ, {"AI_ENCRYPTION_KEY": self.encryption_key})
+        self.key_patch.start()
+        self.addCleanup(self.key_patch.stop)
+
+    def test_provider_api_key_is_encrypted_and_never_returned(self):
+        response = self.api.post(
+            "/api/ai-providers/",
+            {
+                "name": "OpenAI",
+                "base_url": "https://api.openai.com/v1",
+                "api_key": "sk-test-secret-value",
+                "is_active": True,
+                "is_default": True,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertNotIn("api_key", response.data)
+        self.assertNotIn("sk-test-secret-value", str(response.data))
+        provider = AIProvider.objects.get(pk=response.data["id"])
+        self.assertNotEqual(provider.api_key_encrypted, "sk-test-secret-value")
+        self.assertEqual(decrypt_api_key(provider.api_key_encrypted), "sk-test-secret-value")
+        self.assertEqual(response.data["masked_key"], "••••••••alue")
+
+    def test_staff_can_create_model_and_set_default(self):
+        provider = AIProvider.objects.create(
+            name="Test Provider", slug="test-provider", base_url="https://example.com/v1", is_active=True
+        )
+        response = self.api.post(
+            "/api/ai-models/",
+            {
+                "provider": provider.id,
+                "model_id": "test-chat-model",
+                "display_name": "Test Chat Model",
+                "capabilities": ["text", "reasoning"],
+                "context_window": 32000,
+                "input_cost_per_million": "0.150000",
+                "output_cost_per_million": "0.600000",
+                "is_enabled": True,
+                "is_default": True,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(AIModel.objects.get(pk=response.data["id"]).is_default)
+
+    @patch("core.services.ai_provider.test_provider_connection", return_value=[{"id": "model-a", "owned_by": "provider"}])
+    def test_provider_connection_test_returns_discovered_models(self, test_connection):
+        provider = AIProvider.objects.create(
+            name="Test Provider", slug="test-provider-connect", base_url="https://example.com/v1",
+            api_key_encrypted="encrypted-placeholder", is_active=True,
+        )
+        response = self.api.post(f"/api/ai-providers/{provider.id}/test/", {}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["ok"])
+        self.assertEqual(response.data["models"][0]["id"], "model-a")
+        test_connection.assert_called_once_with(provider)
+
+    def test_anonymous_users_cannot_manage_providers(self):
+        self.api.force_authenticate(user=None)
+        response = self.api.get("/api/ai-providers/")
+        self.assertIn(response.status_code, (401, 403))
