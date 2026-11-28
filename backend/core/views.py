@@ -204,7 +204,8 @@ def usage_summary(request):
         estimated_cost_usd=Sum("estimated_cost_usd"),
         average_latency_ms=Avg("latency_ms"),
     )
-    unknown_pricing = executions.filter(estimated_cost_usd__isnull=True).count()
+    cost_unavailable = executions.filter(estimated_cost_usd__isnull=True).count()
+    usage_unreported = executions.filter(usage_reported=False).count()
     by_model = list(
         executions.values("provider", "model")
         .annotate(
@@ -231,7 +232,8 @@ def usage_summary(request):
             "total_tokens": totals["total_tokens"] or 0,
             "estimated_cost_usd": str(totals["estimated_cost_usd"]) if totals["estimated_cost_usd"] is not None else None,
             "average_latency_ms": round(totals["average_latency_ms"] or 0),
-            "unknown_pricing_executions": unknown_pricing,
+            "cost_unavailable_executions": cost_unavailable,
+            "usage_unreported_executions": usage_unreported,
         },
         "by_model": by_model,
         "by_agent": by_agent,
