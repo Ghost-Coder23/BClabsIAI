@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Agent, Department, Project, Task
+from .models import Agent, AgentExecution, Department, Project, Task
 
 
 @admin.register(Department)
@@ -37,3 +37,11 @@ class TaskAdmin(admin.ModelAdmin):
     list_display = ("title", "project", "status", "priority", "assigned_agent", "due_date")
     list_filter = ("status", "priority", "project")
     search_fields = ("title", "description", "project__name")
+
+
+@admin.register(AgentExecution)
+class AgentExecutionAdmin(admin.ModelAdmin):
+    list_display = ("id", "agent", "task", "status", "attempts", "created_at", "finished_at")
+    list_filter = ("status", "provider", "created_at")
+    search_fields = ("agent__name", "task__title", "error_message")
+    readonly_fields = ("created_at", "updated_at", "started_at", "finished_at", "output_text", "error_message")
