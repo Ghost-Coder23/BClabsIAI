@@ -34,6 +34,7 @@ services:
       REDIS_URL: redis://redis:6379/0
     volumes:
       - ./backend:/app
+      - browser_evidence:/app/browser_evidence
     ports:
       - "8000:8000"
     depends_on:
@@ -53,6 +54,8 @@ services:
       REDIS_URL: redis://redis:6379/0
     volumes:
       - ./backend:/app
+      - browser_evidence:/app/browser_evidence
+      - browser_data:/app/browser_data
     depends_on:
       db:
         condition: service_healthy
@@ -94,3 +97,5 @@ services:
 volumes:
   postgres_data:
   frontend_node_modules:
+  browser_evidence:
+  browser_data:
