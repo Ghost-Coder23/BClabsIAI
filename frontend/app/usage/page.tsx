@@ -8,7 +8,7 @@ import { apiRequest } from "@/lib/api";
 
 type UsageRow = { provider?:string; model?:string; agent__name?:string; agent__department__name?:string; executions:number; total_tokens:number; estimated_cost_usd:string|null };
 type Usage = {
-  totals:{executions:number;prompt_tokens:number;completion_tokens:number;total_tokens:number;estimated_cost_usd:string|null;average_latency_ms:number;unknown_pricing_executions:number};
+  totals:{executions:number;prompt_tokens:number;completion_tokens:number;total_tokens:number;estimated_cost_usd:string|null;average_latency_ms:number;cost_unavailable_executions:number;usage_unreported_executions:number};
   by_model:UsageRow[];
   by_agent:UsageRow[];
 };
@@ -46,11 +46,11 @@ export default function AIUsagePage(){
         <div className="usage-breakdown">
           <section className="registry-panel model-panel">
             <div className="model-section-heading"><div className="model-section-icon"><Cpu size={17}/></div><div><h2>Token consumption</h2><p>Usage reported by completed provider requests.</p></div></div>
-            <div className="usage-token-grid"><div><span>INPUT TOKENS</span><b>{number(t?.prompt_tokens||0)}</b></div><div><span>OUTPUT TOKENS</span><b>{number(t?.completion_tokens||0)}</b></div><div><span>UNKNOWN PRICING</span><b>{number(t?.unknown_pricing_executions||0)}</b></div></div>
+            <div className="usage-token-grid"><div><span>INPUT TOKENS</span><b>{number(t?.prompt_tokens||0)}</b></div><div><span>OUTPUT TOKENS</span><b>{number(t?.completion_tokens||0)}</b></div><div><span>COST UNAVAILABLE</span><b>{number(t?.cost_unavailable_executions||0)}</b></div></div>
           </section>
           <section className="registry-panel model-panel">
             <div className="model-section-heading"><div className="model-section-icon"><Gauge size={17}/></div><div><h2>Routing & reliability</h2><p>How the configured model router is performing.</p></div></div>
-            <div className="usage-token-grid"><div><span>AVG RESPONSE TIME</span><b>{number(t?.average_latency_ms||0)} ms</b></div><div><span>COMPLETED RUNS</span><b>{number(t?.executions||0)}</b></div><div><span>PRICING NEEDS REVIEW</span><b>{number(t?.unknown_pricing_executions||0)}</b></div></div>
+            <div className="usage-token-grid"><div><span>AVG RESPONSE TIME</span><b>{number(t?.average_latency_ms||0)} ms</b></div><div><span>COMPLETED RUNS</span><b>{number(t?.executions||0)}</b></div><div><span>COST NEEDS REVIEW</span><b>{number(t?.unknown_pricing_executions||0)}</b></div></div>
           </section>
         </div>
         <section className="registry-panel model-panel usage-table-panel">
