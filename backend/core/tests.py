@@ -521,7 +521,7 @@ class AIUsageAndRoutingTests(TestCase):
         self.assertIn("All eligible AI model routes failed", execution.error_message)
         self.assertEqual(execution.attempts, 1)
         self.assertIsNotNone(execution.finished_at)
-        self.assertEqual(self.task.status, Task.Status.TODO)
+        self.assertEqual(self.task.status, Task.Status.BACKLOG)
         self.assertEqual(request.call_count, 1)
 
     def test_paid_model_cost_is_calculated_from_reported_tokens(self):
