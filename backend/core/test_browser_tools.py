@@ -1,3 +1,5 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -162,6 +164,33 @@ class BrowserExecutionFlowTests(TestCase):
         self.assertEqual(len(execution.tool_results), 2)
         self.assertEqual(execution.events.filter(event_type=AgentExecutionEvent.EventType.APPROVED).count(), 1)
         run_browser.assert_called_once()
+
+    @override_settings(BROWSER_ALLOWED_DOMAINS=["erp.example.com"])
+    def test_evidence_download_is_limited_to_files_for_that_execution(self):
+        execution = self.create_browser_execution()
+        with TemporaryDirectory() as directory:
+            evidence_file = Path(directory) / "purchase-order.pdf"
+            evidence_file.write_bytes(b"%PDF-test-evidence")
+            with override_settings(BROWSER_EVIDENCE_DIR=directory):
+                execution.tool_results = [
+                    {"step": 3, "tool": "browser.print_pdf", "status": "completed",
+                     "evidence_path": str(evidence_file)}
+                ]
+                execution.save(update_fields=["tool_results"])
+                response = self.api.get(f"/api/executions/{execution.id}/evidence/?step=3")
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response["Content-Type"], "application/pdf")
+                self.assertEqual(b"".join(response.streaming_content), b"%PDF-test-evidence")
+
+                outside = Path(directory).parent / "outside-secret.txt"
+                outside.write_text("not browser evidence")
+                execution.tool_results = [
+                    {"step": 4, "tool": "browser.screenshot", "status": "completed",
+                     "evidence_path": str(outside)}
+                ]
+                execution.save(update_fields=["tool_results"])
+                denied = self.api.get(f"/api/executions/{execution.id}/evidence/?step=4")
+                self.assertEqual(denied.status_code, 404)
 
     @override_settings(BROWSER_ALLOWED_DOMAINS=["erp.example.com"])
     @patch("core.browser_agent.generate_agent_response")
