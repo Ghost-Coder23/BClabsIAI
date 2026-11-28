@@ -29,6 +29,10 @@ def execute_agent_task(self, execution_id):
             details={"attempt": execution.attempts},
         )
 
+    if execution.execution_mode == AgentExecution.ExecutionMode.BROWSER:
+        from .browser_agent import execute_browser_agent_task
+        return execute_browser_agent_task(self, execution)
+
     system_prompt = (
         f"You are {execution.agent.name}, the {execution.agent.role} in the "
         f"{execution.agent.department.name} department at BC Labs. "
