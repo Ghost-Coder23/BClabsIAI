@@ -29,6 +29,8 @@ npm-debug.log*
 Thumbs.db
 
 # Runtime
+backend/browser_evidence/
+backend/browser_data/
 media/
 staticfiles/
 logs/
