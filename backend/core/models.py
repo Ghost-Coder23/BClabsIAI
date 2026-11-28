@@ -152,6 +152,13 @@ class AgentExecution(models.Model):
     output_text = models.TextField(blank=True)
     provider = models.CharField(max_length=40, blank=True)
     model = models.CharField(max_length=120, blank=True)
+    routing_reason = models.CharField(max_length=240, blank=True)
+    prompt_tokens = models.PositiveIntegerField(default=0)
+    completion_tokens = models.PositiveIntegerField(default=0)
+    total_tokens = models.PositiveIntegerField(default=0)
+    usage_reported = models.BooleanField(default=False)
+    estimated_cost_usd = models.DecimalField(max_digits=14, decimal_places=8, null=True, blank=True)
+    latency_ms = models.PositiveIntegerField(default=0)
     error_message = models.TextField(blank=True)
     attempts = models.PositiveSmallIntegerField(default=0)
     started_at = models.DateTimeField(null=True, blank=True)
@@ -197,6 +204,12 @@ class AIModel(models.Model):
     context_window = models.PositiveIntegerField(default=0)
     input_cost_per_million = models.DecimalField(max_digits=12, decimal_places=6, default=0)
     output_cost_per_million = models.DecimalField(max_digits=12, decimal_places=6, default=0)
+    class PricingStatus(models.TextChoices):
+        FREE = "free", "Free"
+        PAID = "paid", "Paid"
+        UNKNOWN = "unknown", "Unknown"
+
+    pricing_status = models.CharField(max_length=10, choices=PricingStatus.choices, default=PricingStatus.UNKNOWN)
     is_enabled = models.BooleanField(default=True)
     is_default = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
