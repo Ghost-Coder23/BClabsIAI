@@ -166,6 +166,11 @@ def generate_agent_response(*, system_prompt, user_prompt, model=None, agent=Non
         ).order_by("-provider__is_default", "-is_default"))
         if not candidates:
             raise AIProviderError(f"The fixed model '{fixed_model}' is not registered and connected.")
+    else:
+        candidates = list(AIModel.objects.select_related("provider").filter(
+            is_enabled=True, provider__is_active=True, provider__is_default=True,
+            provider__api_key_encrypted__gt="",
+        ).order_by("-is_default"))
 
     if not candidates:
         base_url, api_key = _provider_credentials()
