@@ -6,7 +6,7 @@ BC Labs AI now has a first browser-tool execution path built on Playwright. The 
 
 - Browser automation is opt-in per execution (\`execution_mode: "browser"\`).
 - Browser automation is disabled unless \`BROWSER_ALLOWED_DOMAINS\` is configured.
-- Only HTTPS navigation to an exact allowlisted domain or one of its subdomains is accepted. IP-literal URLs, HTTP, file URLs, credentials in URLs, and arbitrary JavaScript are rejected.
+- Only HTTPS navigation and network requests to an exact allowlisted domain or one of its subdomains are accepted. IP-literal URLs, HTTP, file URLs, credentials in URLs, and arbitrary JavaScript are rejected. Add any required ERP authentication or asset/CDN hostnames to the allowlist; unlisted subresources are blocked too.
 - Each agent must have explicit \`allowed_tools\` entries such as \`browser.navigate\` and \`browser.extract_text\`.
 - The browser tool registry has a fixed schema. It does not expose shell, arbitrary JavaScript, arbitrary CSS selectors, file uploads, or downloads.
 - Navigation, waiting, text extraction and screenshots are read-only. Click, fill, select and keyboard actions are treated as potentially state-changing and require Chairman approval before Playwright executes them.
