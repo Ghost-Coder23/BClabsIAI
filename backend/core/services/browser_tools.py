@@ -134,15 +134,15 @@ def run_browser_plan(plan, execution_id):
 
         def guard_navigation(route):
             request = route.request
-            if request.is_navigation_request():
-                frame = request.frame
-                if frame == frame.page.main_frame:
-                    try:
-                        validate_navigation_url(request.url)
-                    except BrowserToolError:
+            try:
+                validate_navigation_url(request.url)
+            except BrowserToolError:
+                if request.is_navigation_request():
+                    frame = request.frame
+                    if frame == frame.page.main_frame:
                         blocked_navigations.append(request.url)
-                        route.abort()
-                        return
+                route.abort()
+                return
             route.continue_()
 
         context.route("**/*", guard_navigation)
