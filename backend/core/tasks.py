@@ -33,14 +33,14 @@ def execute_agent_task(self, execution_id):
         f"Execution instructions: {execution.input_prompt}"
     )
     try:
-        response, model = generate_agent_response(
+        response, model, provider_name = generate_agent_response(
             system_prompt=system_prompt,
             user_prompt=user_prompt,
             model=execution.agent.preferred_model if execution.agent.model_policy == "fixed" and execution.agent.preferred_model else None,
         )
         execution.output_text = response
         execution.model = model
-        execution.provider = "openai-compatible"
+        execution.provider = provider_name
         execution.status = AgentExecution.Status.SUCCEEDED
         execution.finished_at = timezone.now()
         execution.save(update_fields=["output_text", "model", "provider", "status", "finished_at", "updated_at"])
