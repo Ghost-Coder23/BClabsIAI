@@ -275,6 +275,26 @@ class AgentExecutionApiTests(TestCase):
         generate.assert_called_once()
 
 
+    @patch("core.tasks.generate_agent_response")
+    def test_duplicate_delivery_does_not_restart_a_running_execution(self, generate):
+        execution = AgentExecution.objects.create(
+            task=self.task,
+            agent=self.agent,
+            requested_by=self.admin,
+            input_prompt="Analyze the task.",
+            status=AgentExecution.Status.RUNNING,
+            attempts=1,
+        )
+        from .tasks import execute_agent_task
+        result = execute_agent_task.run(execution.id)
+
+        execution.refresh_from_db()
+        self.assertEqual(result, AgentExecution.Status.RUNNING)
+        self.assertEqual(execution.status, AgentExecution.Status.RUNNING)
+        self.assertEqual(execution.attempts, 1)
+        generate.assert_not_called()
+
+
 class AIModelManagementTests(TestCase):
     def setUp(self):
         self.admin = get_user_model().objects.create_superuser(
