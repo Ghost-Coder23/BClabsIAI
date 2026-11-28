@@ -104,3 +104,76 @@ class ChairmanSessionAuthTests(TestCase):
             HTTP_X_CSRFTOKEN=csrf_token,
         )
         self.assertEqual(response.status_code, 401)
+
+
+class ProjectAndTaskTests(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.admin = user_model.objects.create_superuser(
+            username="project-chairman", email="projects@example.test", password="test-only-password"
+        )
+        self.api = APIClient()
+        self.api.force_authenticate(user=self.admin)
+
+    def test_staff_can_create_project_and_task(self):
+        project_response = self.api.post(
+            "/api/projects/",
+            {
+                "name": "School ERP Implementation",
+                "client_name": "Demo School",
+                "description": "Implement the school management platform.",
+                "status": "planning",
+            },
+            format="json",
+        )
+        self.assertEqual(project_response.status_code, 201)
+        project_id = project_response.data["id"]
+        self.assertEqual(project_response.data["created_by_username"], "project-chairman")
+
+        task_response = self.api.post(
+            "/api/tasks/",
+            {
+                "project": project_id,
+                "title": "Gather school requirements",
+                "description": "Document academic and finance workflows.",
+                "status": "todo",
+                "priority": "high",
+            },
+            format="json",
+        )
+        self.assertEqual(task_response.status_code, 201)
+        self.assertEqual(task_response.data["project_name"], "School ERP Implementation")
+        self.assertEqual(Task.objects.count(), 1)
+
+    def test_tasks_can_be_filtered_by_project(self):
+        project_one = Project.objects.create(name="Project One", created_by=self.admin)
+        project_two = Project.objects.create(name="Project Two", created_by=self.admin)
+        Task.objects.create(project=project_one, title="Task One", created_by=self.admin)
+        Task.objects.create(project=project_two, title="Task Two", created_by=self.admin)
+
+        response = self.api.get(f"/api/tasks/?project={project_one.id}")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]["title"], "Task One")
+
+    def test_inactive_agent_cannot_be_assigned_to_task(self):
+        department = Department.objects.create(name="Project Test Department", slug="project-test-department")
+        agent = Agent.objects.create(
+            name="Draft Agent",
+            slug="draft-agent",
+            department=department,
+            role="Developer",
+            status=Agent.Status.DRAFT,
+        )
+        project = Project.objects.create(name="Agent Assignment Project", created_by=self.admin)
+        response = self.api.post(
+            "/api/tasks/",
+            {
+                "project": project.id,
+                "title": "Build login page",
+                "assigned_agent": agent.id,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Only active agents", str(response.data))
