@@ -1,4 +1,5 @@
 from celery import shared_task
+from django.db import transaction
 from django.utils import timezone
 
 from .models import AgentExecution
@@ -7,15 +8,21 @@ from .services.ai_provider import AIProviderError, generate_agent_response
 
 @shared_task(bind=True, max_retries=2, default_retry_delay=15)
 def execute_agent_task(self, execution_id):
-    execution = AgentExecution.objects.select_related("agent", "agent__department", "task", "task__project").get(pk=execution_id)
-    if execution.status not in (AgentExecution.Status.QUEUED, AgentExecution.Status.RUNNING):
-        return execution.status
+    with transaction.atomic():
+        execution = (
+            AgentExecution.objects.select_for_update(of=("self",))
+            .select_related("agent", "agent__department", "task", "task__project")
+            .get(pk=execution_id)
+        )
+        # A duplicate Celery delivery must not start work already claimed by another worker.
+        if execution.status != AgentExecution.Status.QUEUED:
+            return execution.status
 
-    execution.status = AgentExecution.Status.RUNNING
-    execution.started_at = execution.started_at or timezone.now()
-    execution.attempts += 1
-    execution.error_message = ""
-    execution.save(update_fields=["status", "started_at", "attempts", "error_message", "updated_at"])
+        execution.status = AgentExecution.Status.RUNNING
+        execution.started_at = execution.started_at or timezone.now()
+        execution.attempts += 1
+        execution.error_message = ""
+        execution.save(update_fields=["status", "started_at", "attempts", "error_message", "updated_at"])
 
     system_prompt = (
         f"You are {execution.agent.name}, the {execution.agent.role} in the "
