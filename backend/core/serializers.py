@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Agent, Department, Project, Task
+from .models import Agent, AgentExecution, Department, Project, Task
 
 
 class DepartmentSerializer(serializers.ModelSerializer):
@@ -45,3 +45,20 @@ class TaskSerializer(serializers.ModelSerializer):
         if agent and agent.status != Agent.Status.ACTIVE:
             raise serializers.ValidationError({"assigned_agent": "Only active agents can be assigned to tasks."})
         return attrs
+
+
+class AgentExecutionSerializer(serializers.ModelSerializer):
+    agent_name = serializers.CharField(source="agent.name", read_only=True)
+    task_title = serializers.CharField(source="task.title", read_only=True)
+    requested_by_username = serializers.CharField(source="requested_by.get_username", read_only=True)
+    approved_by_username = serializers.CharField(source="approved_by.get_username", read_only=True, allow_null=True)
+
+    class Meta:
+        model = AgentExecution
+        fields = (
+            "id", "task", "task_title", "agent", "agent_name", "requested_by",
+            "requested_by_username", "approved_by", "approved_by_username", "status",
+            "input_prompt", "output_text", "provider", "model", "error_message",
+            "attempts", "started_at", "finished_at", "created_at", "updated_at",
+        )
+        read_only_fields = fields
