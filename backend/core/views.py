@@ -3,11 +3,11 @@ from django.db.models import Count
 from django.utils import timezone
 from django.http import JsonResponse
 from rest_framework import permissions, viewsets
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
 
-from .models import Agent, Department, Project, Task
-from .serializers import AgentSerializer, DepartmentSerializer, ProjectSerializer, TaskSerializer
+from .models import Agent, AgentExecution, Department, Project, Task
+from .serializers import AgentExecutionSerializer, AgentSerializer, DepartmentSerializer, ProjectSerializer, TaskSerializer
 
 
 @api_view(["GET"])
@@ -79,3 +79,67 @@ def command_summary(request):
         "open_tasks": Task.objects.exclude(status__in=[Task.Status.DONE, Task.Status.CANCELLED]).count(),
         "tasks_in_progress": Task.objects.filter(status=Task.Status.IN_PROGRESS).count(),
     })
+
+
+class AgentExecutionViewSet(viewsets.ReadOnlyModelViewSet):
+    queryset = AgentExecution.objects.select_related(
+        "task", "agent", "requested_by", "approved_by"
+    ).all()
+    serializer_class = AgentExecutionSerializer
+    permission_classes = (AdminWritePermission,)
+
+    def create(self, request, *args, **kwargs):
+        task_id = request.data.get("task")
+        prompt = str(request.data.get("input_prompt", "")).strip()
+        if not task_id or not prompt:
+            return Response({"detail": "Both task and input_prompt are required."}, status=400)
+        try:
+            task = Task.objects.select_related("assigned_agent", "assigned_agent__department").get(pk=task_id)
+        except (Task.DoesNotExist, ValueError, TypeError):
+            return Response({"detail": "Task not found."}, status=404)
+        agent = task.assigned_agent
+        if not agent:
+            return Response({"detail": "Assign an agent to this task before requesting execution."}, status=400)
+        if agent.status != Agent.Status.ACTIVE:
+            return Response({"detail": "Only active agents can execute tasks."}, status=400)
+        if task.status in (Task.Status.DONE, Task.Status.CANCELLED):
+            return Response({"detail": "Completed or cancelled tasks cannot be executed."}, status=400)
+
+        approval_required = agent.autonomy_level == Agent.AutonomyLevel.APPROVAL_REQUIRED
+        execution = AgentExecution.objects.create(
+            task=task,
+            agent=agent,
+            requested_by=request.user,
+            input_prompt=prompt,
+            status=AgentExecution.Status.AWAITING_APPROVAL if approval_required else AgentExecution.Status.QUEUED,
+        )
+        if not approval_required:
+            from .tasks import execute_agent_task
+            try:
+                execute_agent_task.delay(execution.pk)
+            except Exception:
+                execution.status = AgentExecution.Status.FAILED
+                execution.error_message = "The background worker is unavailable. Start the Celery worker and try again."
+                execution.finished_at = timezone.now()
+                execution.save(update_fields=["status", "error_message", "finished_at", "updated_at"])
+                return Response(AgentExecutionSerializer(execution).data, status=503)
+        return Response(AgentExecutionSerializer(execution).data, status=202)
+
+    @action(detail=True, methods=["post"])
+    def approve(self, request, pk=None):
+        execution = self.get_object()
+        if execution.status != AgentExecution.Status.AWAITING_APPROVAL:
+            return Response({"detail": "This execution is not waiting for approval."}, status=400)
+        execution.approved_by = request.user
+        execution.status = AgentExecution.Status.QUEUED
+        execution.save(update_fields=["approved_by", "status", "updated_at"])
+        from .tasks import execute_agent_task
+        try:
+            execute_agent_task.delay(execution.pk)
+        except Exception:
+            execution.status = AgentExecution.Status.FAILED
+            execution.error_message = "The background worker is unavailable. Start the Celery worker and try again."
+            execution.finished_at = timezone.now()
+            execution.save(update_fields=["status", "error_message", "finished_at", "updated_at"])
+            return Response(AgentExecutionSerializer(execution).data, status=503)
+        return Response(AgentExecutionSerializer(execution).data, status=202)
