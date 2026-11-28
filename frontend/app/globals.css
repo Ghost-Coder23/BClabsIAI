@@ -115,3 +115,7 @@
 .model-enabled,.model-disabled{padding:4px 6px;border-radius:4px;font:8px 'DM Mono',monospace;background:#eaf7ef;color:#43835e;white-space:nowrap}
 .model-disabled{background:#f2f3f6;color:#8a91a0}
 .model-row-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+
+.model-free,.model-paid,.model-unknown{padding:4px 6px;border-radius:4px;font:8px 'DM Mono',monospace;white-space:nowrap;background:#eaf7ef;color:#43835e}
+.model-paid{background:#fff4e7;color:#a56a25}
+.model-unknown{background:#f1f2f5;color:#7d8492}
