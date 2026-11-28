@@ -31,6 +31,7 @@ export default function AgentsPage() {
     ["browser.navigate", "Navigate to allowlisted pages"],
     ["browser.extract_text", "Read visible page text"],
     ["browser.screenshot", "Capture page screenshots"],
+    ["browser.print_pdf", "Save the current page as a PDF"],
     ["browser.wait", "Wait for page updates"],
     ["browser.click", "Click buttons and links (approval required)"],
     ["browser.fill", "Fill form fields (approval required)"],
