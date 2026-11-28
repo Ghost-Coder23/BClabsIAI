@@ -117,7 +117,7 @@ def parse_browser_plan(response, allowed_tools):
 
 
 def run_browser_plan(plan, execution_id):
-    from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
+    from playwright.sync_api import sync_playwright
 
     evidence_dir = Path(settings.BROWSER_EVIDENCE_DIR)
     evidence_dir.mkdir(parents=True, exist_ok=True)
@@ -134,14 +134,15 @@ def run_browser_plan(plan, execution_id):
 
         def guard_navigation(route):
             request = route.request
-            frame = request.frame
-            if request.is_navigation_request() and frame == frame.page.main_frame:
-                try:
-                    validate_navigation_url(request.url)
-                except BrowserToolError:
-                    blocked_navigations.append(request.url)
-                    route.abort()
-                    return
+            if request.is_navigation_request():
+                frame = request.frame
+                if frame == frame.page.main_frame:
+                    try:
+                        validate_navigation_url(request.url)
+                    except BrowserToolError:
+                        blocked_navigations.append(request.url)
+                        route.abort()
+                        return
             route.continue_()
 
         context.route("**/*", guard_navigation)
