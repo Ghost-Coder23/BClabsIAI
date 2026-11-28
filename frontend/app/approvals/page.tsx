@@ -6,6 +6,15 @@ import Link from "next/link";
 import { ArrowLeft, CheckCircle2, Clock3, ShieldCheck, Sparkles, Workflow, AlertTriangle, RefreshCw } from "lucide-react";
 import { apiRequest } from "@/lib/api";
 
+type ExecutionEvent = {
+  id: number;
+  event_type: string;
+  message: string;
+  details: Record<string, unknown>;
+  actor_username: string | null;
+  created_at: string;
+};
+
 type Execution = {
   id: number;
   task: number;
@@ -39,6 +48,9 @@ export default function ApprovalsPage() {
   const [error, setError] = useState("");
   const [approvingId, setApprovingId] = useState<number | null>(null);
   const [rejectingId, setRejectingId] = useState<number | null>(null);
+  const [selectedAuditId, setSelectedAuditId] = useState<number | null>(null);
+  const [auditEvents, setAuditEvents] = useState<ExecutionEvent[]>([]);
+  const [auditLoading, setAuditLoading] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -71,6 +83,24 @@ export default function ApprovalsPage() {
       setError(err instanceof Error ? err.message : "Unable to approve this execution.");
     } finally {
       setApprovingId(null);
+    }
+  }
+
+  async function toggleAuditTrail(id: number) {
+    if (selectedAuditId === id) {
+      setSelectedAuditId(null);
+      setAuditEvents([]);
+      return;
+    }
+    setSelectedAuditId(id);
+    setAuditLoading(true);
+    setAuditEvents([]);
+    try {
+      setAuditEvents(await apiRequest<ExecutionEvent[]>(`/executions/${id}/events/`));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to load the execution audit trail.");
+    } finally {
+      setAuditLoading(false);
     }
   }
 
@@ -162,8 +192,9 @@ export default function ApprovalsPage() {
               {recent.map((item) => (
                 <article className="approval-history-row" key={item.id}>
                   <div className={`approval-history-icon state-${item.status}`}>{item.status === "succeeded" ? <CheckCircle2 size={16}/> : item.status === "failed" ? <AlertTriangle size={16}/> : <Workflow size={16}/>}</div>
-                  <div className="approval-history-main"><b>{item.task_title}</b><span>{item.agent_name} · #{item.id}</span>{item.error_message && <small className="approval-error">{item.error_message}</small>}{item.output_text && <small className="approval-output">{item.output_text.slice(0, 220)}{item.output_text.length > 220 ? "…" : ""}</small>}</div>
+                  <div className="approval-history-main"><b>{item.task_title}</b><span>{item.agent_name} · #{item.id}</span>{item.error_message && <small className="approval-error">{item.error_message}</small>}{item.output_text && <small className="approval-output">{item.output_text.slice(0, 220)}{item.output_text.length > 220 ? "…" : ""}</small>}<button className="secondary-button" onClick={() => toggleAuditTrail(item.id)}>{selectedAuditId === item.id ? "Hide audit trail" : "View audit trail"}</button></div>
                   <div className="approval-history-meta"><span className={`execution-pill state-${item.status}`}>{statusLabel[item.status]}</span><small>{new Date(item.created_at).toLocaleString()}</small></div>
+                  {selectedAuditId === item.id && <div className="execution-audit-timeline">{auditLoading ? <small>Loading audit events…</small> : auditEvents.length === 0 ? <small>No audit events recorded.</small> : auditEvents.map((event) => <div className="execution-audit-event" key={event.id}><span className="execution-audit-dot"/><div><b>{event.event_type.replaceAll("_", " ")}</b><p>{event.message}</p><small>{event.actor_username ? `By ${event.actor_username} · ` : ""}{new Date(event.created_at).toLocaleString()}</small></div></div>)}</div>}
                 </article>
               ))}
             </div>
