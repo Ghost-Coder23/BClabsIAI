@@ -1,0 +1,102 @@
+# Controlled browser automation
+
+BC Labs AI now has a first browser-tool execution path built on Playwright. The AI plans a bounded sequence of browser actions; the backend validates the plan; the worker executes only registered tools that the agent is explicitly allowed to use.
+
+## Safety model
+
+- Browser automation is opt-in per execution (\`execution_mode: "browser"\`).
+- Browser automation is disabled unless \`BROWSER_ALLOWED_DOMAINS\` is configured.
+- Only HTTPS navigation to an exact allowlisted domain or one of its subdomains is accepted. IP-literal URLs, HTTP, file URLs, credentials in URLs, and arbitrary JavaScript are rejected.
+- Each agent must have explicit \`allowed_tools\` entries such as \`browser.navigate\` and \`browser.extract_text\`.
+- The browser tool registry has a fixed schema. It does not expose shell, arbitrary JavaScript, arbitrary CSS selectors, file uploads, or downloads.
+- Navigation, waiting, text extraction and screenshots are read-only. Click, fill, select and keyboard actions are treated as potentially state-changing and require Chairman approval before Playwright executes them.
+- Every plan and result is attached to the existing AgentExecution record and its audit timeline.
+- Browser screenshots are stored in the configured evidence directory, not committed to Git.
+
+The domain allowlist is a security boundary, not a substitute for reviewing the target website. Do not allowlist broad domains that you do not control.
+
+## Configuration
+
+Add these settings to the backend `.env` file (use your own ERP host; do not copy the example domain):
+
+```dotenv
+BROWSER_ALLOWED_DOMAINS=erp.your-company.example
+BROWSER_ACTION_TIMEOUT_MS=10000
+BROWSER_MAX_ACTIONS=15
+BROWSER_MAX_TEXT_CHARS=6000
+BROWSER_STORAGE_STATE_PATH=/app/browser_data/storage_state.json
+BROWSER_EVIDENCE_DIR=/app/browser_evidence
+```
+
+Docker Compose mounts persistent volumes for browser session state and evidence. The Playwright Chromium browser is installed in the backend image used by the Celery worker.
+
+### Authenticated ERP sessions
+
+The worker can load a Playwright storage-state JSON file from `BROWSER_STORAGE_STATE_PATH`. This file may contain session cookies and tokens and must be treated like a password:
+- Generate it only from an authorized test account and the approved ERP domain.
+- Place it in the mounted `browser_data` volume on the worker host.
+- Never commit it, paste it into chat, or store it in ordinary project/task fields.
+- Rotate the ERP session if the file is exposed.
+
+There is not yet a Chairman UI for creating, importing, rotating or inspecting browser profiles. Until that is built, authenticated ERP workflows require an operator to provision the storage-state file securely on the deployment host. If no state file exists, the browser opens an unauthenticated session.
+
+## Enable an agent
+
+In the agent configuration, add only the tools that agent needs to its `allowed_tools` JSON list. Example:
+
+```json
+[
+  "browser.navigate",
+  "browser.click",
+  "browser.fill",
+  "browser.select",
+  "browser.press",
+  "browser.wait",
+  "browser.extract_text",
+  "browser.screenshot"
+]
+```
+
+## API usage
+
+Submit a normal execution request with browser mode:
+
+```http
+POST /api/executions/
+Content-Type: application/json
+
+{
+  "task": 12,
+  "input_prompt": "Open https://erp.your-company.example/web, inspect the purchasing menu, and prepare a purchase order for the details in the task.",
+  "execution_mode": "browser"
+}
+```
+
+The AI planner returns a structured plan. Read-only plans can run automatically for agents whose autonomy setting permits it. Any plan containing click, fill, select or press actions moves to `awaiting_approval`. Review the returned `tool_plan` before approving. Approval queues the same execution to run the validated plan.
+
+The read-only event endpoint remains available at:
+
+```http
+GET /api/executions/{id}/events/
+```
+
+The execution detail includes `tool_plan` and `tool_results`. Screenshot evidence paths are returned in the result metadata; a permission-checked evidence download endpoint is a follow-up item.
+
+## Current limitations
+
+This is the first controlled vertical slice, not a production-ready autonomous ERP operator:
+- Browser profiles are currently a single configured storage-state file per worker deployment, not isolated per client/project/user.
+- There is no UI yet for browser profile setup or session renewal.
+- The browser runs headlessly in the worker; it does not attach to a user's already-open desktop browser.
+- The tool registry supports a small set of semantic actions. Complex widgets, file upload/download, multi-tab workflows and application-specific ERP APIs are not implemented.
+- A website may change its layout and cause a locator to fail. The worker stops on the first failed action and records the result; it does not silently claim success.
+- The system has not yet been tested against a live ERP instance. Use a sandbox/test company and test records first.
+- A crash after an external action but before the result is saved can cause that action to be repeated during recovery. Do not use this first version for irreversible production operations.
+
+## Next implementation steps
+
+1. Build a Chairman browser-profile manager with encrypted per-project storage states and session health checks.
+2. Add a review screen that displays the exact planned actions, parameters, and screenshots before approval.
+3. Add protected evidence download and browser session audit events.
+4. Add a sandbox ERP test fixture and an end-to-end Playwright test covering create, confirm and print.
+5. Add idempotency/duplicate-action protections for ERP operations before enabling production workflows.
