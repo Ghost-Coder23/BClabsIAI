@@ -11,7 +11,9 @@ from .key_vault import AIKeyEncryptionError, decrypt_api_key
 
 
 class AIProviderError(Exception):
-    pass
+    def __init__(self, message, *, retryable=False):
+        super().__init__(message)
+        self.retryable = retryable
 
 
 def _provider_credentials(provider=None):
@@ -39,11 +41,13 @@ def _request_json(url, api_key, method="GET", payload=None, timeout=30):
     except HTTPError as exc:
         if exc.code in (401, 403):
             raise AIProviderError("The provider rejected this API key. Check the key and provider permissions.") from exc
-        if exc.code == 429:
-            raise AIProviderError("The provider rate limit was reached. Automatic model fallback will be attempted.") from exc
+        if exc.code in (408, 425, 429) or 500 <= exc.code <= 599:
+            raise AIProviderError(
+                f"Provider temporarily unavailable (HTTP {exc.code}).", retryable=True
+            ) from exc
         raise AIProviderError(f"Provider request failed with HTTP {exc.code}.") from exc
     except (URLError, TimeoutError, OSError) as exc:
-        raise AIProviderError(f"Could not reach the AI provider: {exc}") from exc
+        raise AIProviderError(f"Could not reach the AI provider: {exc}", retryable=True) from exc
     except (ValueError, UnicodeDecodeError) as exc:
         raise AIProviderError("The AI provider returned an invalid response.") from exc
 
@@ -204,6 +208,7 @@ def generate_agent_response(*, system_prompt, user_prompt, model=None, agent=Non
         }
 
     errors = []
+    retryable_failure = False
     for candidate in candidates:
         try:
             base_url, api_key = _provider_credentials(candidate.provider)
@@ -227,7 +232,11 @@ def generate_agent_response(*, system_prompt, user_prompt, model=None, agent=Non
             usage = _usage_details(result, candidate, latency, route_detail)
             return content.strip(), candidate.model_id, candidate.provider.name, usage
         except AIProviderError as exc:
+            retryable_failure = retryable_failure or exc.retryable
             errors.append(f"{candidate.provider.name}/{candidate.model_id}: {exc}")
             continue
     summary = "; ".join(errors[:3])
-    raise AIProviderError(f"All eligible AI model routes failed. {summary}")
+    raise AIProviderError(
+        f"All eligible AI model routes failed. {summary}",
+        retryable=retryable_failure,
+    )
