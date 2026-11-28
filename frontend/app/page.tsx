@@ -11,7 +11,7 @@ const navigation = [
   { label: "Overview", icon: LayoutDashboard, active: true, href: "/" },
   { label: "AI Workforce", icon: Bot, href: "/agents" }, { label: "Projects", icon: BriefcaseBusiness, href: "/projects" },
   { label: "Task Centre", icon: Workflow, href: "/projects" }, { label: "Approvals", icon: ShieldCheck, href: "#" },
-  { label: "AI Models", icon: Cpu, href: "/models" }, { label: "Integrations", icon: Network, href: "#" }, { label: "Settings", icon: Settings2, href: "#" },
+  { label: "AI Models", icon: Cpu, href: "/models" }, { label: "AI Usage", icon: Activity, href: "/usage" }, { label: "Integrations", icon: Network, href: "#" }, { label: "Settings", icon: Settings2, href: "#" },
 ];
 function MetricCard({ label, value, note, icon: Icon }: { label: string; value: string; note: string; icon: React.ElementType }) {
   return <article className="metric-card"><div className="metric-top"><span>{label}</span><span className="metric-icon"><Icon size={17}/></span></div><strong>{value}</strong><small>{note}</small></article>;
