@@ -60,7 +60,7 @@ def generate_agent_response(*, system_prompt, user_prompt, model=None):
     if model:
         configured_model = AIModel.objects.select_related("provider").filter(
             model_id=model, is_enabled=True, provider__is_active=True
-        ).first()
+        ).order_by("-provider__is_default", "-is_default").first()
     if configured_model is None:
         configured_model = AIModel.objects.select_related("provider").filter(
             is_default=True, is_enabled=True, provider__is_active=True, provider__is_default=True
@@ -92,4 +92,4 @@ def generate_agent_response(*, system_prompt, user_prompt, model=None):
         raise AIProviderError(str(exc)) from exc
     if not isinstance(content, str) or not content.strip():
         raise AIProviderError("The AI provider returned an empty response.")
-    return content.strip(), selected_model
+    return content.strip(), selected_model, provider_label
