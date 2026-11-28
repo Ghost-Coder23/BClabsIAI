@@ -30,6 +30,8 @@ export default function AgentsPage() {
   const [browserTools, setBrowserTools] = useState<string[]>([]);
   const [agentStatus, setAgentStatus] = useState("draft");
   const [autonomyLevel, setAutonomyLevel] = useState("restricted");
+  const [modelPolicy, setModelPolicy] = useState<"smart" | "fixed">("smart");
+  const [preferredModel, setPreferredModel] = useState("");
   const availableBrowserTools = [
     ["browser.navigate", "Navigate to allowlisted pages"],
     ["browser.extract_text", "Read visible page text"],
@@ -68,6 +70,7 @@ export default function AgentsPage() {
     setEditingAgentId(null);
     setName(""); setRole(""); setDescription(""); setBrowserTools([]);
     setAgentStatus("draft"); setAutonomyLevel("restricted");
+    setModelPolicy("smart"); setPreferredModel("");
     setError(""); setShowCreate(true);
   }
 
@@ -76,6 +79,7 @@ export default function AgentsPage() {
     setName(agent.name); setRole(agent.role); setDescription(agent.description);
     setBrowserTools(agent.allowed_tools || []);
     setAgentStatus(agent.status); setAutonomyLevel(agent.autonomy_level);
+    setModelPolicy(agent.model_policy); setPreferredModel(agent.preferred_model);
     setDepartment(String(agent.department));
     setError(""); setShowCreate(true);
   }
@@ -85,11 +89,12 @@ export default function AgentsPage() {
     setSaving(true);
     setError("");
     try {
-      const payload = {
+      const payload: Record<string, unknown> = {
         name, role, department: Number(department), description,
-        responsibilities: [], allowed_tools: browserTools, model_policy: "smart",
-        preferred_model: "", autonomy_level: autonomyLevel, status: agentStatus,
+        allowed_tools: browserTools, model_policy: modelPolicy,
+        preferred_model: preferredModel, autonomy_level: autonomyLevel, status: agentStatus,
       };
+      if (!editingAgentId) payload.responsibilities = [];
       await apiRequest<Agent>(editingAgentId ? `/agents/${editingAgentId}/` : "/agents/", {
         method: editingAgentId ? "PATCH" : "POST",
         body: JSON.stringify(payload),
@@ -118,7 +123,7 @@ export default function AgentsPage() {
       </section>
       <div className="registry-footnote"><ShieldCheckIcon/> Agents can only use explicitly enabled tools. Browser actions are restricted by the domain allowlist, execution audit and Chairman approval gates.</div>
     </div>
-    {showCreate && <div className="modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setShowCreate(false);}}><section className="agent-modal" role="dialog" aria-modal="true" aria-labelledby="create-agent-title"><div className="modal-heading"><div><span className="eyebrow">NEW WORKFORCE MEMBER</span><h2 id="create-agent-title">{editingAgentId ? "Configure AI agent" : "Create an AI agent"}</h2></div><button className="modal-close" onClick={()=>setShowCreate(false)} aria-label="Close"><X size={18}/></button></div><form onSubmit={createAgent}><label>Agent name<input value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. AI Project Manager" required maxLength={120}/></label><label>Role<input value={role} onChange={e=>setRole(e.target.value)} placeholder="e.g. Project Manager" required maxLength={120}/></label><label>Department<select value={department} onChange={e=>setDepartment(e.target.value)} required><option value="">Select department</option>{departments.filter(d=>d.is_active).map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label><label>Description<textarea value={description} onChange={e=>setDescription(e.target.value)} placeholder="Describe what this agent is responsible for…" rows={3}/></label><label>Operating status<select value={agentStatus} onChange={e=>setAgentStatus(e.target.value)}><option value="draft">Draft</option><option value="active">Active</option><option value="paused">Paused</option><option value="disabled">Disabled</option></select></label><label>Autonomy policy<select value={autonomyLevel} onChange={e=>setAutonomyLevel(e.target.value)}><option value="restricted">Restricted</option><option value="standard">Standard</option><option value="approval_required">Chairman approval required</option></select></label><fieldset className="browser-tool-permissions"><legend>Browser tool permissions (optional)</legend><p>Only select the capabilities this agent needs. State-changing tools always pause for Chairman approval.</p>{availableBrowserTools.map(([tool, description])=><label key={tool}><input type="checkbox" checked={browserTools.includes(tool)} onChange={(event)=>setBrowserTools((current)=>event.target.checked?[...current,tool]:current.filter((item)=>item!==tool))}/><span><b>{tool}</b><small>{description}</small></span></label>)}</fieldset><div className="modal-policy-note"><Sparkles size={16}/><span>New agents start as <b>Draft</b>, use smart model routing and have restricted autonomy. You can configure them before activation.</span></div>{error&&<div className="registry-error">{error}</div>}<div className="modal-actions"><button type="button" className="secondary-button" onClick={()=>setShowCreate(false)}>Cancel</button><button className="primary-button" disabled={saving||!departments.length}>{saving ? (editingAgentId ? "Saving…" : "Creating…") : (editingAgentId ? "Save changes" : "Create agent")}</button></div></form></section></div>}
+    {showCreate && <div className="modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setShowCreate(false);}}><section className="agent-modal" role="dialog" aria-modal="true" aria-labelledby="create-agent-title"><div className="modal-heading"><div><span className="eyebrow">NEW WORKFORCE MEMBER</span><h2 id="create-agent-title">{editingAgentId ? "Configure AI agent" : "Create an AI agent"}</h2></div><button className="modal-close" onClick={()=>setShowCreate(false)} aria-label="Close"><X size={18}/></button></div><form onSubmit={createAgent}><label>Agent name<input value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. AI Project Manager" required maxLength={120}/></label><label>Role<input value={role} onChange={e=>setRole(e.target.value)} placeholder="e.g. Project Manager" required maxLength={120}/></label><label>Department<select value={department} onChange={e=>setDepartment(e.target.value)} required><option value="">Select department</option>{departments.filter(d=>d.is_active).map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label><label>Description<textarea value={description} onChange={e=>setDescription(e.target.value)} placeholder="Describe what this agent is responsible for…" rows={3}/></label><label>Model routing<select value={modelPolicy} onChange={e=>setModelPolicy(e.target.value as "smart" | "fixed")}><option value="smart">Smart routing</option><option value="fixed">Fixed model</option></select></label>{modelPolicy === "fixed" && <label>Preferred model<input value={preferredModel} onChange={e=>setPreferredModel(e.target.value)} placeholder="Registered model ID"/></label>}<label>Operating status<select value={agentStatus} onChange={e=>setAgentStatus(e.target.value)}><option value="draft">Draft</option><option value="active">Active</option><option value="paused">Paused</option><option value="disabled">Disabled</option></select></label><label>Autonomy policy<select value={autonomyLevel} onChange={e=>setAutonomyLevel(e.target.value)}><option value="restricted">Restricted</option><option value="standard">Standard</option><option value="approval_required">Chairman approval required</option></select></label><fieldset className="browser-tool-permissions"><legend>Browser tool permissions (optional)</legend><p>Only select the capabilities this agent needs. State-changing tools always pause for Chairman approval.</p>{availableBrowserTools.map(([tool, description])=><label key={tool}><input type="checkbox" checked={browserTools.includes(tool)} onChange={(event)=>setBrowserTools((current)=>event.target.checked?[...current,tool]:current.filter((item)=>item!==tool))}/><span><b>{tool}</b><small>{description}</small></span></label>)}</fieldset><div className="modal-policy-note"><Sparkles size={16}/><span>New agents start as <b>Draft</b>, use smart model routing and have restricted autonomy. You can configure them before activation.</span></div>{error&&<div className="registry-error">{error}</div>}<div className="modal-actions"><button type="button" className="secondary-button" onClick={()=>setShowCreate(false)}>Cancel</button><button className="primary-button" disabled={saving||!departments.length}>{saving ? (editingAgentId ? "Saving…" : "Creating…") : (editingAgentId ? "Save changes" : "Create agent")}</button></div></form></section></div>}
   </main>;
 }
 
