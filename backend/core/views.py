@@ -1,4 +1,8 @@
+import mimetypes
+from pathlib import Path
+
 from django.conf import settings
+from django.http import FileResponse
 from django.db import connection
 from django.db.models import Count, Sum, Avg
 from django.utils import timezone
@@ -209,6 +213,26 @@ class AgentExecutionViewSet(viewsets.ModelViewSet):
         execution = self.get_object()
         events = execution.events.select_related("actor").all()
         return Response(AgentExecutionEventSerializer(events, many=True).data)
+
+    @action(detail=True, methods=["get"])
+    def evidence(self, request, pk=None):
+        execution = self.get_object()
+        try:
+            step = int(request.query_params.get("step", ""))
+        except (TypeError, ValueError):
+            return Response({"detail": "A valid evidence step is required."}, status=400)
+        evidence = next(
+            (item for item in execution.tool_results if item.get("step") == step and item.get("evidence_path")),
+            None,
+        )
+        if not evidence:
+            return Response({"detail": "Evidence not found."}, status=404)
+        root = Path(settings.BROWSER_EVIDENCE_DIR).resolve()
+        path = Path(evidence["evidence_path"]).resolve()
+        if root not in path.parents or not path.is_file():
+            return Response({"detail": "Evidence not found."}, status=404)
+        content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        return FileResponse(path.open("rb"), content_type=content_type, as_attachment=True, filename=path.name)
 
 
 class AIProviderViewSet(viewsets.ModelViewSet):
