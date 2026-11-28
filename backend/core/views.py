@@ -128,6 +128,17 @@ class AgentExecutionViewSet(viewsets.ModelViewSet):
         return Response(AgentExecutionSerializer(execution).data, status=202)
 
     @action(detail=True, methods=["post"])
+    def reject(self, request, pk=None):
+        execution = self.get_object()
+        if execution.status != AgentExecution.Status.AWAITING_APPROVAL:
+            return Response({"detail": "This execution is not waiting for approval."}, status=400)
+        execution.status = AgentExecution.Status.CANCELLED
+        execution.error_message = "Rejected by Chairman."
+        execution.finished_at = timezone.now()
+        execution.save(update_fields=["status", "error_message", "finished_at", "updated_at"])
+        return Response(AgentExecutionSerializer(execution).data)
+
+    @action(detail=True, methods=["post"])
     def approve(self, request, pk=None):
         execution = self.get_object()
         if execution.status != AgentExecution.Status.AWAITING_APPROVAL:
