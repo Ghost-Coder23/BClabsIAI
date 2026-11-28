@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import connection
 from django.db.models import Count, Sum, Avg
 from django.utils import timezone
@@ -94,6 +95,9 @@ class AgentExecutionViewSet(viewsets.ModelViewSet):
     def create(self, request, *args, **kwargs):
         task_id = request.data.get("task")
         prompt = str(request.data.get("input_prompt", "")).strip()
+        execution_mode = request.data.get("execution_mode", AgentExecution.ExecutionMode.TEXT)
+        if execution_mode not in AgentExecution.ExecutionMode.values:
+            return Response({"detail": "execution_mode must be text or browser."}, status=400)
         if not task_id or not prompt:
             return Response({"detail": "Both task and input_prompt are required."}, status=400)
         try:
@@ -108,12 +112,26 @@ class AgentExecutionViewSet(viewsets.ModelViewSet):
         if task.status in (Task.Status.DONE, Task.Status.CANCELLED):
             return Response({"detail": "Completed or cancelled tasks cannot be executed."}, status=400)
 
-        approval_required = agent.autonomy_level == Agent.AutonomyLevel.APPROVAL_REQUIRED
+        if execution_mode == AgentExecution.ExecutionMode.BROWSER:
+            if not settings.BROWSER_ALLOWED_DOMAINS:
+                return Response({"detail": "Browser automation is disabled until BROWSER_ALLOWED_DOMAINS is configured."}, status=400)
+            browser_tools = [
+                tool for tool in (agent.allowed_tools or [])
+                if isinstance(tool, str) and tool.startswith("browser.")
+            ]
+            if not browser_tools:
+                return Response({"detail": "Enable specific browser.* tools for this agent before requesting browser automation."}, status=400)
+
+        approval_required = (
+            execution_mode == AgentExecution.ExecutionMode.TEXT
+            and agent.autonomy_level == Agent.AutonomyLevel.APPROVAL_REQUIRED
+        )
         execution = AgentExecution.objects.create(
             task=task,
             agent=agent,
             requested_by=request.user,
             input_prompt=prompt,
+            execution_mode=execution_mode,
             status=AgentExecution.Status.AWAITING_APPROVAL if approval_required else AgentExecution.Status.QUEUED,
         )
         record_execution_event(
