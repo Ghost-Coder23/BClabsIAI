@@ -5,7 +5,7 @@ The first execution engine supports text-only work through an OpenAI-compatible 
 ## Configure a provider
 
 1. Copy `.env.example` to `.env` in the repository root.
-2. Generate a Fernet key with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` and set it as `AI_ENCRYPTION_KEY` in `.env`.
+2. Generate a Fernet key with `python -c "import base64,secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"` and set it as `AI_ENCRYPTION_KEY` in `.env`.
 3. Keep a secure backup of `AI_ENCRYPTION_KEY`; losing it makes saved provider credentials unreadable.
 4. Start the stack, sign in as staff, and open **AI Models**.
 5. Add your provider URL and API key in the Provider connections form, test the connection, and register a default model.
