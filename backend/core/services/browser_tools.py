@@ -136,6 +136,7 @@ def run_browser_plan(plan, execution_id):
                 try:
                     validate_navigation_url(request.url)
                 except BrowserToolError:
+                    blocked_navigations.append(request.url)
                     route.abort()
                     return
             route.continue_()
@@ -146,10 +147,12 @@ def run_browser_plan(plan, execution_id):
                 tool = action["tool"]
                 detail = {"step": index, "tool": tool, "status": "completed"}
                 try:
+                    blocked_before = len(blocked_navigations)
                     if tool == "browser.navigate":
                         response = page.goto(action["url"], wait_until="domcontentloaded", timeout=30000)
                         if response and response.status >= 400:
                             raise BrowserToolError(f"Navigation returned HTTP {response.status}.")
+                        validate_navigation_url(page.url)
                         detail["url"] = page.url
                         detail["title"] = page.title()[:200]
                     elif tool == "browser.click":
@@ -171,8 +174,10 @@ def run_browser_plan(plan, execution_id):
                         image_path = evidence_dir / f"execution-{execution_id}-step-{index}.png"
                         page.screenshot(path=str(image_path), full_page=True)
                         detail["evidence_path"] = str(image_path)
+                    if len(blocked_navigations) > blocked_before:
+                        raise BrowserToolError("A navigation to a domain outside the allowlist was blocked.")
                     results.append(detail)
-                except (PlaywrightTimeoutError, Exception) as exc:
+                except Exception as exc:
                     detail["status"] = "failed"
                     detail["error"] = str(exc)[:500]
                     results.append(detail)
