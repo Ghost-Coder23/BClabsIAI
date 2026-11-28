@@ -122,6 +122,7 @@ def run_browser_plan(plan, execution_id):
     evidence_dir = Path(settings.BROWSER_EVIDENCE_DIR)
     evidence_dir.mkdir(parents=True, exist_ok=True)
     results = []
+    blocked_navigations = []
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True, args=["--no-sandbox"])
         context_options = {}
