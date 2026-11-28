@@ -50,7 +50,7 @@ export default function AIUsagePage(){
           </section>
           <section className="registry-panel model-panel">
             <div className="model-section-heading"><div className="model-section-icon"><Gauge size={17}/></div><div><h2>Routing & reliability</h2><p>How the configured model router is performing.</p></div></div>
-            <div className="usage-token-grid"><div><span>AVG RESPONSE TIME</span><b>{number(t?.average_latency_ms||0)} ms</b></div><div><span>COMPLETED RUNS</span><b>{number(t?.executions||0)}</b></div><div><span>COST NEEDS REVIEW</span><b>{number(t?.unknown_pricing_executions||0)}</b></div></div>
+            <div className="usage-token-grid"><div><span>AVG RESPONSE TIME</span><b>{number(t?.average_latency_ms||0)} ms</b></div><div><span>COMPLETED RUNS</span><b>{number(t?.executions||0)}</b></div><div><span>COST NEEDS REVIEW</span><b>{number(t?.cost_unavailable_executions||0)}</b></div></div>
           </section>
         </div>
         <section className="registry-panel model-panel usage-table-panel">
