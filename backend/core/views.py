@@ -6,8 +6,8 @@ from rest_framework import permissions, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
 
-from .models import Agent, AgentExecution, Department, Project, Task
-from .serializers import AgentExecutionSerializer, AgentSerializer, DepartmentSerializer, ProjectSerializer, TaskSerializer
+from .models import AIModel, AIProvider, Agent, AgentExecution, Department, Project, Task
+from .serializers import AIModelSerializer, AIProviderSerializer, AgentExecutionSerializer, AgentSerializer, DepartmentSerializer, ProjectSerializer, TaskSerializer
 
 
 @api_view(["GET"])
@@ -144,3 +144,49 @@ class AgentExecutionViewSet(viewsets.ModelViewSet):
             execution.save(update_fields=["status", "error_message", "finished_at", "updated_at"])
             return Response(AgentExecutionSerializer(execution).data, status=503)
         return Response(AgentExecutionSerializer(execution).data, status=202)
+
+
+class AIProviderViewSet(viewsets.ModelViewSet):
+    queryset = AIProvider.objects.annotate(model_count=Count("models")).all()
+    serializer_class = AIProviderSerializer
+    permission_classes = (AdminWritePermission,)
+
+    def perform_create(self, serializer):
+        provider = serializer.save()
+        if provider.is_default:
+            AIProvider.objects.exclude(pk=provider.pk).update(is_default=False)
+
+    def perform_update(self, serializer):
+        provider = serializer.save()
+        if provider.is_default:
+            AIProvider.objects.exclude(pk=provider.pk).update(is_default=False)
+
+    @action(detail=True, methods=["post"])
+    def test(self, request, pk=None):
+        provider = self.get_object()
+        from .services.ai_provider import AIProviderError, test_provider_connection
+        try:
+            available = test_provider_connection(provider)
+        except Exception as exc:
+            message = str(exc)
+            if "AI_ENCRYPTION_KEY" in message:
+                return Response({"ok": False, "detail": message}, status=503)
+            return Response({"ok": False, "detail": message}, status=400)
+        return Response({"ok": True, "detail": "Provider connection successful.", "models": available})
+
+
+class AIModelViewSet(viewsets.ModelViewSet):
+    queryset = AIModel.objects.select_related("provider").all()
+    serializer_class = AIModelSerializer
+    permission_classes = (AdminWritePermission,)
+
+    def perform_create(self, serializer):
+        model = serializer.save()
+        if model.is_default:
+            AIModel.objects.exclude(pk=model.pk).update(is_default=False)
+
+    def perform_update(self, serializer):
+        model = serializer.save()
+        if model.is_default:
+            AIModel.objects.exclude(pk=model.pk).update(is_default=False)
+
