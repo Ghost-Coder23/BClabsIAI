@@ -65,6 +65,10 @@ def generate_agent_response(*, system_prompt, user_prompt, model=None):
         configured_model = AIModel.objects.select_related("provider").filter(
             is_default=True, is_enabled=True, provider__is_active=True, provider__is_default=True
         ).first()
+    if configured_model is None:
+        configured_model = AIModel.objects.select_related("provider").filter(
+            is_enabled=True, provider__is_active=True, provider__is_default=True
+        ).first()
     if configured_model:
         provider = configured_model.provider
         base_url, api_key = _provider_credentials(provider)
