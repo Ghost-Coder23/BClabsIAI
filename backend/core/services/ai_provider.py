@@ -12,7 +12,10 @@ class AIProviderError(Exception):
 
 def _provider_credentials(provider=None):
     if provider is not None:
-        key = decrypt_api_key(provider.api_key_encrypted)
+        try:
+            key = decrypt_api_key(provider.api_key_encrypted)
+        except AIKeyEncryptionError as exc:
+            raise AIProviderError(str(exc)) from exc
         if not key:
             raise AIProviderError("This provider has no API key configured.")
         return provider.base_url.rstrip("/"), key
