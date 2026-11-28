@@ -129,7 +129,7 @@ def execute_browser_agent_task(celery_task, execution):
             details={
                 "completed_steps": sum(item.get("status") == "completed" for item in results),
                 "failed_steps": sum(item.get("status") == "failed" for item in results),
-                "evidence": [item["evidence_path"] for item in results if item.get("evidence_path")],
+                "evidence_steps": [item["step"] for item in results if item.get("evidence_path")],
             },
         )
         if not failed and execution.task.status not in (execution.task.Status.DONE, execution.task.Status.CANCELLED):
