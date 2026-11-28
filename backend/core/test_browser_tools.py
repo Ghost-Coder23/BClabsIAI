@@ -163,6 +163,7 @@ class BrowserExecutionFlowTests(TestCase):
         self.assertEqual(result, AgentExecution.Status.SUCCEEDED)
         self.assertEqual(len(execution.tool_results), 2)
         self.assertEqual(execution.events.filter(event_type=AgentExecutionEvent.EventType.APPROVED).count(), 1)
+        self.assertEqual(execution.events.filter(event_type=AgentExecutionEvent.EventType.TOOL_COMPLETED).count(), 2)
         run_browser.assert_called_once()
 
     @override_settings(BROWSER_ALLOWED_DOMAINS=["erp.example.com"])
@@ -216,4 +217,5 @@ class BrowserExecutionFlowTests(TestCase):
         execution.refresh_from_db()
         self.assertEqual(result, AgentExecution.Status.SUCCEEDED)
         self.assertFalse(execution.tool_plan["requires_approval"])
+        self.assertEqual(execution.events.filter(event_type=AgentExecutionEvent.EventType.TOOL_COMPLETED).count(), 2)
         run_browser.assert_called_once()
