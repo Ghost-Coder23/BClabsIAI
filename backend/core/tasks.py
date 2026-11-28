@@ -113,7 +113,7 @@ def recover_stale_agent_executions():
     """
     Requeue executions whose worker lease expired.
 
-    The task hard limit is 120 seconds; the default 10-minute lease gives
+    The task hard limit is 300 seconds; the default 10-minute lease gives
     legitimate work ample room while allowing crashed workers to recover.
     """
     from datetime import timedelta
