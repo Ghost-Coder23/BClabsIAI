@@ -33,7 +33,7 @@ docker compose up -d --build
 5. Save the provider.
 6. Select **Test connection**. The backend makes an authenticated request to the provider's `/models` endpoint and returns model IDs, not the API key.
 
-Provider keys are accepted only by the backend. The API response contains a masked last-four indicator and never returns the secret. Updating a provider without entering a new key leaves its existing key unchanged.
+Provider keys are accepted only by the backend. The API response contains a masked last-four indicator and never returns the secret. Use **Rotate API key** on a provider card to replace a key; the old key is never shown again. Updating a provider without entering a new key leaves its existing key unchanged.
 
 ## Register models
 
@@ -44,7 +44,7 @@ After a successful connection test, add discovered models to the registry. You c
 - Context window (optional)
 - Input and output price per million tokens (USD, optional)
 
-Set one model as the default. Current agent execution uses an explicitly selected fixed model when it is registered and enabled; otherwise it uses the enabled default model attached to the default active provider. If no database model is configured, the legacy `AI_PROVIDER_API_KEY`, `AI_PROVIDER_BASE_URL`, and `AI_DEFAULT_MODEL` environment settings remain as a fallback.
+Set one model as the default. Current agent execution uses an explicitly selected fixed model when it is registered and enabled; otherwise it uses the enabled default model attached to the default active provider, or the first enabled model on that provider if no default model has been marked. If no database model is configured, the legacy `AI_PROVIDER_API_KEY`, `AI_PROVIDER_BASE_URL`, and `AI_DEFAULT_MODEL` environment settings remain as a fallback.
 
 ## Current boundaries
 
