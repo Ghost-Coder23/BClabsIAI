@@ -87,7 +87,7 @@ export default function ModelsPage() {
   async function addModel(e:FormEvent<HTMLFormElement>) {
     e.preventDefault(); setSaving(true); setError(""); setNotice("");
     try {
-      await apiRequest<AIModel>("/ai-models/",{method:"POST",body:JSON.stringify({provider:Number(selectedProvider),model_id:modelId,display_name:displayName||modelId,capabilities:capabilities.split(",").map(x=>x.trim()).filter(Boolean),context_window:Number(contextWindow)||0,input_cost_per_million:inputCost,output_cost_per_million:outputCost,is_enabled:true,is_default:models.length===0})});
+      await apiRequest<AIModel>("/ai-models/",{method:"POST",body:JSON.stringify({provider:Number(selectedProvider),model_id:modelId,display_name:displayName||modelId,capabilities:capabilities.split(",").map(x=>x.trim()).filter(Boolean),context_window:Number(contextWindow)||0,input_cost_per_million:inputCost,output_cost_per_million:outputCost,is_enabled:true,is_default:models.length===0 || (providers.find(p=>p.id===Number(selectedProvider))?.is_default===true && !models.some(m=>m.provider===Number(selectedProvider)&&m.is_default))})});
       setModelId(""); setDisplayName(""); setNotice("Model added to the registry."); await loadData();
     } catch(e) { setError(e instanceof Error?e.message:"Could not add model."); } finally { setSaving(false); }
   }
@@ -96,7 +96,7 @@ export default function ModelsPage() {
     if(models.some(m=>m.provider===provider.id&&m.model_id===item.id)) return;
     setError(""); setNotice("");
     try {
-      await apiRequest<AIModel>("/ai-models/",{method:"POST",body:JSON.stringify({provider:provider.id,model_id:item.id,display_name:item.id,capabilities:["text"],is_enabled:true,is_default:models.length===0})});
+      await apiRequest<AIModel>("/ai-models/",{method:"POST",body:JSON.stringify({provider:provider.id,model_id:item.id,display_name:item.id,capabilities:["text"],is_enabled:true,is_default:models.length===0 || (provider.is_default && !models.some(m=>m.provider===provider.id&&m.is_default))})});
       setNotice(`${item.id} added to the model registry.`); await loadData();
     } catch(e) { setError(e instanceof Error?e.message:"Could not add discovered model."); }
   }
