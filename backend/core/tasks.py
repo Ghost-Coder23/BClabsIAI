@@ -69,9 +69,60 @@ def execute_agent_task(self, execution_id):
         if exc.retryable and self.request.retries < self.max_retries:
             execution.status = AgentExecution.Status.QUEUED
             execution.finished_at = None
-            execution.save(update_fields=["error_message", "status", "finished_at", "updated_at"])
+            execution.started_at = None
+            execution.save(update_fields=["error_message", "status", "finished_at", "started_at", "updated_at"])
             raise self.retry(exc=exc)
         execution.status = AgentExecution.Status.FAILED
         execution.finished_at = timezone.now()
         execution.save(update_fields=["error_message", "status", "finished_at", "updated_at"])
         return execution.status
+
+
+
+@shared_task
+def recover_stale_agent_executions():
+    """
+    Requeue executions whose worker lease expired.
+
+    The task hard limit is 120 seconds; the default 10-minute lease gives
+    legitimate work ample room while allowing crashed workers to recover.
+    """
+    from datetime import timedelta
+
+    from django.conf import settings
+
+    cutoff = timezone.now() - timedelta(
+        seconds=settings.AI_EXECUTION_STALE_AFTER_SECONDS
+    )
+    recovered_ids = []
+    with transaction.atomic():
+        stale_executions = (
+            AgentExecution.objects.select_for_update(skip_locked=True)
+            .filter(
+                status=AgentExecution.Status.RUNNING,
+                started_at__isnull=False,
+                started_at__lt=cutoff,
+            )
+            .order_by("started_at")[:100]
+        )
+        for execution in stale_executions:
+            execution.status = AgentExecution.Status.QUEUED
+            execution.started_at = None
+            execution.finished_at = None
+            execution.recovery_count += 1
+            execution.error_message = (
+                f"Worker lease expired; execution automatically recovered "
+                f"(recovery {execution.recovery_count})."
+            )
+            execution.save(update_fields=[
+                "status", "started_at", "finished_at", "recovery_count",
+                "error_message", "updated_at",
+            ])
+            recovered_ids.append(execution.pk)
+
+        for execution_id in recovered_ids:
+            transaction.on_commit(
+                lambda execution_id=execution_id: execute_agent_task.delay(execution_id)
+            )
+
+    return {"recovered": len(recovered_ids), "execution_ids": recovered_ids}
