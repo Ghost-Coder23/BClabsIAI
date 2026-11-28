@@ -38,6 +38,7 @@ export default function ApprovalsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [approvingId, setApprovingId] = useState<number | null>(null);
+  const [rejectingId, setRejectingId] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -70,6 +71,22 @@ export default function ApprovalsPage() {
       setError(err instanceof Error ? err.message : "Unable to approve this execution.");
     } finally {
       setApprovingId(null);
+    }
+  }
+
+  async function reject(id: number) {
+    setRejectingId(id);
+    setError("");
+    try {
+      await apiRequest<Execution>(`/executions/${id}/reject/`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to reject this execution.");
+    } finally {
+      setRejectingId(null);
     }
   }
 
@@ -122,9 +139,14 @@ export default function ApprovalsPage() {
                   <p className="approval-prompt">{item.input_prompt}</p>
                   <div className="approval-card-foot">
                     <span>Request #{item.id} · {new Date(item.created_at).toLocaleString()}</span>
-                    <button className="primary-button" onClick={() => approve(item.id)} disabled={approvingId !== null}>
-                      <CheckCircle2 size={14}/>{approvingId === item.id ? "Approving…" : "Approve and queue"}
-                    </button>
+                    <div className="approval-actions">
+                      <button className="secondary-button approval-reject" onClick={() => reject(item.id)} disabled={approvingId !== null || rejectingId !== null}>
+                        {rejectingId === item.id ? "Rejecting…" : "Reject"}
+                      </button>
+                      <button className="primary-button" onClick={() => approve(item.id)} disabled={approvingId !== null || rejectingId !== null}>
+                        <CheckCircle2 size={14}/>{approvingId === item.id ? "Approving…" : "Approve and queue"}
+                      </button>
+                    </div>
                   </div>
                 </article>
               ))}
