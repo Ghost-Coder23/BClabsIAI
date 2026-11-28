@@ -146,3 +146,15 @@
 
 .approval-actions{display:flex;align-items:center;gap:8px}.approval-actions .primary-button{display:inline-flex;align-items:center;gap:6px}.approval-reject{color:#b34f58;border-color:#f0dada}.approval-reject:hover{background:#fff6f6}
 @media(max-width:600px){.approval-actions{width:100%}.approval-actions button{flex:1;justify-content:center}}
+
+
+/* Append-only execution audit timeline */
+.execution-history-main button{margin-top:9px;padding:6px 9px;font-size:8px}
+.execution-audit-timeline{flex-basis:100%;margin:4px 0 2px 44px;padding:12px 14px;border:1px solid #eceef3;border-radius:8px;background:#fafbfe}
+.execution-audit-event{display:flex;gap:10px;position:relative;padding:0 0 13px}
+.execution-audit-event:last-child{padding-bottom:0}
+.execution-audit-dot{width:7px;height:7px;flex-shrink:0;margin-top:4px;border-radius:50%;background:#8177d7}
+.execution-audit-event b{display:block;color:#41485a;font-size:9px;text-transform:capitalize}
+.execution-audit-event p{margin:4px 0;color:#747c8d;font-size:9px;line-height:1.5}
+.execution-audit-event small{color:#a0a6b3;font-size:8px}
+@media(max-width:600px){.execution-audit-timeline{margin-left:0}}
