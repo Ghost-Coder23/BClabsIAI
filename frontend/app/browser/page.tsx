@@ -4,7 +4,7 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Bot, CheckCircle2, Clock3, ExternalLink, MonitorPlay, Play, RefreshCw, ShieldCheck, TerminalSquare } from "lucide-react";
-import { apiRequest } from "@/lib/api";
+import { API_BASE, apiRequest } from "@/lib/api";
 
 type Task = { id: number; title: string; project_name: string; assigned_agent_name: string | null; status: string };
 type Execution = {
@@ -116,7 +116,7 @@ export default function BrowserOperatorPage() {
             {execution.tool_plan.actions.map((action, index) => <div className="browser-plan-step" key={index}><span>{index + 1}</span><pre>{JSON.stringify(action, null, 2)}</pre></div>)}
             {execution.status === "awaiting_approval" && <Link className="primary-button" href="/approvals"><ShieldCheck size={14}/> Review and approve actions</Link>}
           </div> : null}
-          {execution.tool_results?.length ? <div className="browser-results"><h3><CheckCircle2 size={15}/> Browser results</h3>{execution.tool_results.map((item) => <div className="browser-result-row" key={item.step}><span className={item.status === "completed" ? "result-ok" : "result-failed"}>{item.status === "completed" ? "✓" : "!"}</span><b>{item.step}. {item.tool}</b>{item.error && <small>{item.error}</small>}{item.text && <p>{item.text}</p>}{item.evidence_path && <small>Screenshot evidence saved: {item.evidence_path}</small>}</div>)}</div> : null}
+          {execution.tool_results?.length ? <div className="browser-results"><h3><CheckCircle2 size={15}/> Browser results</h3>{execution.tool_results.map((item) => <div className="browser-result-row" key={item.step}><span className={item.status === "completed" ? "result-ok" : "result-failed"}>{item.status === "completed" ? "✓" : "!"}</span><b>{item.step}. {item.tool}</b>{item.error && <small>{item.error}</small>}{item.text && <p>{item.text}</p>}{item.evidence_path && <a className="browser-evidence-link" href={`${API_BASE}/executions/${execution.id}/evidence/?step=${item.step}`}><ExternalLink size={12}/> Download evidence</a>}</div>)}</div> : null}
         </section>}
       </div>
     </main>
