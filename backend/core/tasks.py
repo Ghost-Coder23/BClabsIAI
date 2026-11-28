@@ -66,6 +66,11 @@ def execute_agent_task(self, execution_id):
         return execution.status
     except AIProviderError as exc:
         execution.error_message = str(exc)
+        if exc.retryable and self.request.retries < self.max_retries:
+            execution.status = AgentExecution.Status.QUEUED
+            execution.finished_at = None
+            execution.save(update_fields=["error_message", "status", "finished_at", "updated_at"])
+            raise self.retry(exc=exc)
         execution.status = AgentExecution.Status.FAILED
         execution.finished_at = timezone.now()
         execution.save(update_fields=["error_message", "status", "finished_at", "updated_at"])
