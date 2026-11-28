@@ -118,7 +118,7 @@ export default function ApprovalsPage() {
         {error && <div className="registry-error">{error}</div>}
         <section className="registry-panel approval-panel">
           <div className="registry-toolbar">
-            <div><h2>Requests requiring a decision</h2><p>Approving a request queues it for the background worker. It does not bypass the agent's configured permissions.</p></div>
+            <div><h2>Requests requiring a decision</h2><p>Approving a request queues it for the background worker. It does not bypass the agent&apos;s configured permissions.</p></div>
             <span className="approval-count"><ShieldCheck size={14}/>{pending.length} pending</span>
           </div>
           {loading ? <div className="registry-empty">Loading approval requests…</div> : pending.length === 0 ? (
