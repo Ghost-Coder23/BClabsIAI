@@ -365,7 +365,8 @@ class AIModelManagementTests(TestCase):
         )
         from .services.ai_provider import generate_agent_response
         result = generate_agent_response(system_prompt="System", user_prompt="Hello")
-        self.assertEqual(result, ("Configured model response", "configured-chat-model", "Configured Provider"))
+        self.assertEqual(result[:3], ("Configured model response", "configured-chat-model", "Configured Provider"))
+        self.assertIsNone(result[3]["estimated_cost_usd"])
         self.assertEqual(request_json.call_args.args[0], "https://api.example.test/v1/chat/completions")
 
 
