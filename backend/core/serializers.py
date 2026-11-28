@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Agent, Department
+from .models import Agent, Department, Project, Task
 
 
 class DepartmentSerializer(serializers.ModelSerializer):
@@ -7,10 +7,7 @@ class DepartmentSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Department
-        fields = (
-            "id", "name", "slug", "description", "is_active",
-            "sort_order", "agent_count", "created_at", "updated_at",
-        )
+        fields = ("id", "name", "slug", "description", "is_active", "sort_order", "agent_count", "created_at", "updated_at")
         read_only_fields = ("id", "slug", "created_at", "updated_at")
 
 
@@ -19,9 +16,32 @@ class AgentSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Agent
-        fields = (
-            "id", "name", "slug", "department", "department_name", "role",
-            "description", "responsibilities", "allowed_tools", "model_policy",
-            "preferred_model", "autonomy_level", "status", "created_at", "updated_at",
-        )
+        fields = ("id", "name", "slug", "department", "department_name", "role", "description", "responsibilities", "allowed_tools", "model_policy", "preferred_model", "autonomy_level", "status", "created_at", "updated_at")
         read_only_fields = ("id", "slug", "created_at", "updated_at")
+
+
+class ProjectSerializer(serializers.ModelSerializer):
+    created_by_username = serializers.CharField(source="created_by.get_username", read_only=True)
+    task_count = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = Project
+        fields = ("id", "name", "slug", "client_name", "description", "repository_url", "status", "start_date", "target_date", "created_by", "created_by_username", "task_count", "created_at", "updated_at")
+        read_only_fields = ("id", "slug", "created_by", "created_by_username", "task_count", "created_at", "updated_at")
+
+
+class TaskSerializer(serializers.ModelSerializer):
+    project_name = serializers.CharField(source="project.name", read_only=True)
+    assigned_agent_name = serializers.CharField(source="assigned_agent.name", read_only=True, allow_null=True)
+    created_by_username = serializers.CharField(source="created_by.get_username", read_only=True)
+
+    class Meta:
+        model = Task
+        fields = ("id", "project", "project_name", "title", "description", "status", "priority", "assigned_agent", "assigned_agent_name", "due_date", "created_by", "created_by_username", "started_at", "completed_at", "created_at", "updated_at")
+        read_only_fields = ("id", "created_by", "created_by_username", "started_at", "completed_at", "created_at", "updated_at")
+
+    def validate(self, attrs):
+        agent = attrs.get("assigned_agent", getattr(self.instance, "assigned_agent", None))
+        if agent and agent.status != Agent.Status.ACTIVE:
+            raise serializers.ValidationError({"assigned_agent": "Only active agents can be assigned to tasks."})
+        return attrs
