@@ -55,3 +55,8 @@ Set one model as the default. Current agent execution uses an explicitly selecte
 - Token usage, actual cost accounting, budgets, automatic smart routing by task capability, provider fallback, client-owned keys, and self-hosted model lifecycle are future milestones.
 - Only authenticated staff users can manage providers and models.
 - Do not configure an untrusted base URL. Provider requests originate from the backend.
+
+
+## Free model APIs
+
+Free models are supported when the provider exposes the OpenAI-compatible endpoints used by this first version. See [AI Usage and Smart Routing](AI_USAGE_AND_SMART_ROUTING.md) for OpenRouter and Groq setup, free-tier limits, pricing classification, fallback behavior and data-handling precautions. Never mark a model free merely because its price fields are zero; explicitly choose the **Free** pricing classification only after verifying the provider's current terms.
