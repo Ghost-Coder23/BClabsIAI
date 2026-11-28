@@ -121,7 +121,7 @@ class BrowserExecutionFlowTests(TestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 400)
-        self.assertIn("allowed_tools", response.data["detail"])
+        self.assertIn("browser.*", response.data["detail"])
 
     @override_settings(BROWSER_ALLOWED_DOMAINS=["erp.example.com"])
     @patch("core.browser_agent.generate_agent_response")
