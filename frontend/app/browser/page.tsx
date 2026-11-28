@@ -36,7 +36,7 @@ export default function BrowserOperatorPage() {
       const rows = await apiRequest<Task[]>("/tasks/");
       const assigned = rows.filter((task) => task.assigned_agent_name);
       setTasks(assigned);
-      if (!taskId && assigned.length) setTaskId(String(assigned[0].id));
+      if (assigned.length) setTaskId((current) => current || String(assigned[0].id));
     } catch (err) {
       const message = err instanceof Error ? err.message : "Unable to load tasks.";
       if (message.includes("401") || message.includes("403")) router.replace("/login");
@@ -44,7 +44,7 @@ export default function BrowserOperatorPage() {
     } finally {
       setLoading(false);
     }
-  }, [router, taskId]);
+  }, [router]);
 
   useEffect(() => {
     apiRequest<{ authenticated: boolean }>("/auth/me/").then(loadTasks).catch(() => router.replace("/login"));
