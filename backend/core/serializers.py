@@ -87,16 +87,22 @@ class AIProviderSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         api_key = validated_data.pop("api_key", "").strip()
         if api_key:
-            from .services.key_vault import encrypt_api_key
-            validated_data["api_key_encrypted"] = encrypt_api_key(api_key)
+            from .services.key_vault import AIKeyEncryptionError, encrypt_api_key
+            try:
+                validated_data["api_key_encrypted"] = encrypt_api_key(api_key)
+            except AIKeyEncryptionError as exc:
+                raise serializers.ValidationError({"api_key": str(exc)}) from exc
             validated_data["key_last_four"] = api_key[-4:]
         return AIProvider.objects.create(**validated_data)
 
     def update(self, instance, validated_data):
         api_key = validated_data.pop("api_key", None)
         if api_key is not None and api_key.strip():
-            from .services.key_vault import encrypt_api_key
-            instance.api_key_encrypted = encrypt_api_key(api_key.strip())
+            from .services.key_vault import AIKeyEncryptionError, encrypt_api_key
+            try:
+                instance.api_key_encrypted = encrypt_api_key(api_key.strip())
+            except AIKeyEncryptionError as exc:
+                raise serializers.ValidationError({"api_key": str(exc)}) from exc
             instance.key_last_four = api_key.strip()[-4:]
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
