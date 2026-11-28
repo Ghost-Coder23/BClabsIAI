@@ -81,7 +81,8 @@ def command_summary(request):
     })
 
 
-class AgentExecutionViewSet(viewsets.ReadOnlyModelViewSet):
+class AgentExecutionViewSet(viewsets.ModelViewSet):
+    http_method_names = ["get", "post", "head", "options"]
     queryset = AgentExecution.objects.select_related(
         "task", "agent", "requested_by", "approved_by"
     ).all()
