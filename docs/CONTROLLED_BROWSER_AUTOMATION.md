@@ -53,7 +53,8 @@ In the agent configuration, add only the tools that agent needs to its `allowed_
   "browser.press",
   "browser.wait",
   "browser.extract_text",
-  "browser.screenshot"
+  "browser.screenshot",
+  "browser.print_pdf"
 ]
 ```
 
