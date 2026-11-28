@@ -16,7 +16,7 @@ type Execution = {
   output_text: string;
   error_message: string;
   tool_plan: { goal?: string; actions?: Array<Record<string, unknown>>; requires_approval?: boolean };
-  tool_results: Array<{ step: number; tool: string; status: string; error?: string; text?: string; evidence_path?: string }>;
+  tool_results: Array<{ step: number; tool: string; status: string; error?: string; text?: string; has_evidence?: boolean }>;
   created_at: string;
 };
 
@@ -116,7 +116,7 @@ export default function BrowserOperatorPage() {
             {execution.tool_plan.actions.map((action, index) => <div className="browser-plan-step" key={index}><span>{index + 1}</span><pre>{JSON.stringify(action, null, 2)}</pre></div>)}
             {execution.status === "awaiting_approval" && <Link className="primary-button" href="/approvals"><ShieldCheck size={14}/> Review and approve actions</Link>}
           </div> : null}
-          {execution.tool_results?.length ? <div className="browser-results"><h3><CheckCircle2 size={15}/> Browser results</h3>{execution.tool_results.map((item) => <div className="browser-result-row" key={item.step}><span className={item.status === "completed" ? "result-ok" : "result-failed"}>{item.status === "completed" ? "✓" : "!"}</span><b>{item.step}. {item.tool}</b>{item.error && <small>{item.error}</small>}{item.text && <p>{item.text}</p>}{item.evidence_path && <a className="browser-evidence-link" href={`${API_BASE}/executions/${execution.id}/evidence/?step=${item.step}`}><ExternalLink size={12}/> Download evidence</a>}</div>)}</div> : null}
+          {execution.tool_results?.length ? <div className="browser-results"><h3><CheckCircle2 size={15}/> Browser results</h3>{execution.tool_results.map((item) => <div className="browser-result-row" key={item.step}><span className={item.status === "completed" ? "result-ok" : "result-failed"}>{item.status === "completed" ? "✓" : "!"}</span><b>{item.step}. {item.tool}</b>{item.error && <small>{item.error}</small>}{item.text && <p>{item.text}</p>}{item.has_evidence && <a className="browser-evidence-link" href={`${API_BASE}/executions/${execution.id}/evidence/?step=${item.step}`}><ExternalLink size={12}/> Download evidence</a>}</div>)}</div> : null}
         </section>}
       </div>
     </main>
