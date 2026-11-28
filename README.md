@@ -58,4 +58,4 @@ Project foundation and MVP scope are being established. Implementation progress 
 
 ## Getting started
 
-Setup instructions will be added with the first runnable backend and frontend scaffold.
+See [Local Development Setup](docs/LOCAL_DEVELOPMENT.md) for Docker-based instructions to run the current scaffold.
