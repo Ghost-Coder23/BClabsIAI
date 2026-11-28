@@ -1,0 +1,190 @@
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase, override_settings
+from rest_framework.test import APIClient
+
+from .models import Agent, AgentExecution, AgentExecutionEvent, Department, Project, Task
+from .services.browser_tools import BrowserToolError, parse_browser_plan, validate_navigation_url
+
+
+class BrowserToolValidationTests(TestCase):
+    @override_settings(BROWSER_ALLOWED_DOMAINS=["erp.example.com"], BROWSER_MAX_ACTIONS=5)
+    def test_only_https_allowlisted_domains_are_navigable(self):
+        self.assertEqual(validate_navigation_url("https://erp.example.com/web"), "https://erp.example.com/web")
+        self.assertEqual(validate_navigation_url("https://tenant.erp.example.com"), "https://tenant.erp.example.com")
+        for url in (
+            "http://erp.example.com",
+            "https://erp.example.com.evil.test",
+            "https://127.0.0.1",
+            "file:///etc/passwd",
+            "https://user:password@erp.example.com",
+        ):
+            with self.subTest(url=url), self.assertRaises(BrowserToolError):
+                validate_navigation_url(url)
+
+    @override_settings(BROWSER_ALLOWED_DOMAINS=["erp.example.com"], BROWSER_MAX_ACTIONS=5)
+    def test_write_actions_are_marked_for_approval(self):
+        plan = parse_browser_plan(
+            '{"goal":"Create a purchase order","actions":['
+            '{"tool":"browser.navigate","url":"https://erp.example.com/web"},'
+            '{"tool":"browser.fill","label":"Vendor","value":"Acme"},'
+            '{"tool":"browser.click","text":"Confirm"}]}',
+            ["browser.navigate", "browser.fill", "browser.click"],
+        )
+        self.assertTrue(plan["requires_approval"])
+        self.assertEqual(len(plan["actions"]), 3)
+
+    @override_settings(BROWSER_ALLOWED_DOMAINS=["erp.example.com"], BROWSER_MAX_ACTIONS=5)
+    def test_unpermitted_tools_and_unknown_parameters_are_rejected(self):
+        with self.assertRaises(BrowserToolError):
+            parse_browser_plan(
+                '{"actions":[{"tool":"browser.click","text":"Confirm"}]}',
+                ["browser.navigate"],
+            )
+        with self.assertRaises(BrowserToolError):
+            parse_browser_plan(
+                '{"actions":[{"tool":"browser.navigate","url":"https://erp.example.com","javascript":"alert(1)"}]}',
+                ["browser.navigate"],
+            )
+
+    @override_settings(BROWSER_ALLOWED_DOMAINS=["erp.example.com"], BROWSER_MAX_ACTIONS=2)
+    def test_plan_action_count_is_limited(self):
+        with self.assertRaises(BrowserToolError):
+            parse_browser_plan(
+                '{"actions":[{"tool":"browser.wait"},{"tool":"browser.wait"},{"tool":"browser.wait"}]}',
+                ["browser.wait"],
+            )
+
+
+class BrowserExecutionFlowTests(TestCase):
+    def setUp(self):
+        self.admin = get_user_model().objects.create_superuser(
+            username="browser-chairman", email="browser@example.test", password="test-only-password"
+        )
+        self.api = APIClient()
+        self.api.force_authenticate(user=self.admin)
+        department = Department.objects.create(name="Browser Operations", slug="browser-operations")
+        self.agent = Agent.objects.create(
+            name="Browser Operator", slug="browser-operator", department=department,
+            role="Browser Operator", status=Agent.Status.ACTIVE,
+            allowed_tools=[
+                "browser.navigate", "browser.click", "browser.fill", "browser.select",
+                "browser.press", "browser.wait", "browser.extract_text", "browser.screenshot",
+            ],
+        )
+        project = Project.objects.create(name="Browser Project", created_by=self.admin)
+        self.task = Task.objects.create(
+            project=project, title="Purchase order workflow", assigned_agent=self.agent,
+            created_by=self.admin,
+        )
+
+    def create_browser_execution(self):
+        return AgentExecution.objects.create(
+            task=self.task, agent=self.agent, requested_by=self.admin,
+            input_prompt="Create a purchase order.", execution_mode=AgentExecution.ExecutionMode.BROWSER,
+        )
+
+    @override_settings(BROWSER_ALLOWED_DOMAINS=["erp.example.com"])
+    @patch("core.tasks.execute_agent_task.delay")
+    def test_browser_execution_api_checks_domain_and_agent_permissions(self, enqueue):
+        response = self.api.post(
+            "/api/executions/",
+            {
+                "task": self.task.id,
+                "input_prompt": "Open the purchasing app and prepare an order.",
+                "execution_mode": "browser",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.data["execution_mode"], "browser")
+        enqueue.assert_called_once_with(response.data["id"])
+
+    @override_settings(BROWSER_ALLOWED_DOMAINS=[])
+    def test_browser_execution_is_disabled_without_explicit_domain_allowlist(self):
+        response = self.api.post(
+            "/api/executions/",
+            {"task": self.task.id, "input_prompt": "Open the ERP.", "execution_mode": "browser"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("BROWSER_ALLOWED_DOMAINS", response.data["detail"])
+
+    @override_settings(BROWSER_ALLOWED_DOMAINS=["erp.example.com"])
+    def test_browser_execution_requires_agent_tool_permissions(self):
+        self.agent.allowed_tools = []
+        self.agent.save(update_fields=["allowed_tools"])
+        response = self.api.post(
+            "/api/executions/",
+            {"task": self.task.id, "input_prompt": "Open the ERP.", "execution_mode": "browser"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("allowed_tools", response.data["detail"])
+
+    @override_settings(BROWSER_ALLOWED_DOMAINS=["erp.example.com"])
+    @patch("core.browser_agent.generate_agent_response")
+    @patch("core.browser_agent.run_browser_plan")
+    def test_write_plan_waits_for_chairman_approval_before_playwright_runs(self, run_browser, generate):
+        from .tasks import execute_agent_task
+
+        generate.return_value = (
+            '{"goal":"Prepare purchase order","actions":['
+            '{"tool":"browser.navigate","url":"https://erp.example.com/web"},'
+            '{"tool":"browser.click","text":"New"}]}',
+            "test-model", "Test Provider",
+            {"prompt_tokens": 10, "completion_tokens": 12, "total_tokens": 22,
+             "usage_reported": True, "estimated_cost_usd": "0", "latency_ms": 20,
+             "routing_reason": "test"},
+        )
+        execution = self.create_browser_execution()
+        result = execute_agent_task.run(execution.id)
+        execution.refresh_from_db()
+        self.assertEqual(result, AgentExecution.Status.AWAITING_APPROVAL)
+        self.assertTrue(execution.tool_plan["requires_approval"])
+        self.assertEqual(execution.status, AgentExecution.Status.AWAITING_APPROVAL)
+        self.assertEqual(execution.events.filter(event_type=AgentExecutionEvent.EventType.AWAITING_APPROVAL).count(), 1)
+        run_browser.assert_not_called()
+
+        with patch("core.tasks.execute_agent_task.delay") as enqueue:
+            approval = self.api.post(f"/api/executions/{execution.id}/approve/", {}, format="json")
+        self.assertEqual(approval.status_code, 202)
+        enqueue.assert_called_once_with(execution.id)
+
+        run_browser.return_value = [
+            {"step": 1, "tool": "browser.navigate", "status": "completed"},
+            {"step": 2, "tool": "browser.click", "status": "completed"},
+        ]
+        result = execute_agent_task.run(execution.id)
+        execution.refresh_from_db()
+        self.assertEqual(result, AgentExecution.Status.SUCCEEDED)
+        self.assertEqual(len(execution.tool_results), 2)
+        self.assertEqual(execution.events.filter(event_type=AgentExecutionEvent.EventType.APPROVED).count(), 1)
+        run_browser.assert_called_once()
+
+    @override_settings(BROWSER_ALLOWED_DOMAINS=["erp.example.com"])
+    @patch("core.browser_agent.generate_agent_response")
+    @patch("core.browser_agent.run_browser_plan")
+    def test_read_only_plan_executes_without_write_approval(self, run_browser, generate):
+        from .tasks import execute_agent_task
+
+        generate.return_value = (
+            '{"goal":"Inspect purchasing page","actions":['
+            '{"tool":"browser.navigate","url":"https://erp.example.com/web"},'
+            '{"tool":"browser.extract_text"}]}',
+            "test-model", "Test Provider",
+            {"prompt_tokens": 10, "completion_tokens": 12, "total_tokens": 22,
+             "usage_reported": True, "estimated_cost_usd": "0", "latency_ms": 20,
+             "routing_reason": "test"},
+        )
+        run_browser.return_value = [
+            {"step": 1, "tool": "browser.navigate", "status": "completed"},
+            {"step": 2, "tool": "browser.extract_text", "status": "completed", "text": "Purchasing"},
+        ]
+        execution = self.create_browser_execution()
+        result = execute_agent_task.run(execution.id)
+        execution.refresh_from_db()
+        self.assertEqual(result, AgentExecution.Status.SUCCEEDED)
+        self.assertFalse(execution.tool_plan["requires_approval"])
+        run_browser.assert_called_once()
