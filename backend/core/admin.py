@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Agent, AgentExecution, Department, Project, Task
+from .models import AIModel, AIProvider, Agent, AgentExecution, Department, Project, Task
 
 
 @admin.register(Department)
@@ -45,3 +45,18 @@ class AgentExecutionAdmin(admin.ModelAdmin):
     list_filter = ("status", "provider", "created_at")
     search_fields = ("agent__name", "task__title", "error_message")
     readonly_fields = ("created_at", "updated_at", "started_at", "finished_at", "output_text", "error_message")
+
+
+@admin.register(AIProvider)
+class AIProviderAdmin(admin.ModelAdmin):
+    list_display = ("name", "base_url", "is_active", "is_default", "key_last_four", "updated_at")
+    list_filter = ("is_active", "is_default")
+    search_fields = ("name", "slug", "base_url")
+    readonly_fields = ("api_key_encrypted", "key_last_four", "created_at", "updated_at")
+
+
+@admin.register(AIModel)
+class AIModelAdmin(admin.ModelAdmin):
+    list_display = ("model_id", "display_name", "provider", "is_enabled", "is_default", "input_cost_per_million", "output_cost_per_million")
+    list_filter = ("provider", "is_enabled", "is_default")
+    search_fields = ("model_id", "display_name", "provider__name")
