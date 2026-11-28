@@ -178,6 +178,10 @@ class BrowserExecutionFlowTests(TestCase):
                      "evidence_path": str(evidence_file)}
                 ]
                 execution.save(update_fields=["tool_results"])
+                detail = self.api.get(f"/api/executions/{execution.id}/")
+                self.assertEqual(detail.status_code, 200)
+                self.assertTrue(detail.data["tool_results"][0]["has_evidence"])
+                self.assertNotIn("evidence_path", detail.data["tool_results"][0])
                 response = self.api.get(f"/api/executions/{execution.id}/evidence/?step=3")
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(response["Content-Type"], "application/pdf")
