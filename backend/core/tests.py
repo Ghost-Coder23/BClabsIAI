@@ -30,7 +30,7 @@ class WorkforceRegistryTests(TestCase):
         self.client.force_authenticate(user=self.admin)
         department_response = self.client.post(
             "/api/departments/",
-            {"name": "Software Development", "description": "Build BC Labs products"},
+            {"name": "Test Software Development", "description": "Build BC Labs products"},
             format="json",
         )
         self.assertEqual(department_response.status_code, 201)
@@ -52,12 +52,12 @@ class WorkforceRegistryTests(TestCase):
             format="json",
         )
         self.assertEqual(agent_response.status_code, 201)
-        self.assertEqual(agent_response.data["department_name"], "Software Development")
+        self.assertEqual(agent_response.data["department_name"], "Test Software Development")
         self.assertEqual(Agent.objects.count(), 1)
 
     def test_command_summary_uses_real_database_counts(self):
         self.client.force_authenticate(user=self.admin)
-        department = Department.objects.create(name="Marketing", slug="marketing")
+        department = Department.objects.create(name="Test Marketing", slug="test-marketing")
         Agent.objects.create(
             name="Market Research Agent",
             slug="market-research-agent",
