@@ -1,8 +1,9 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase, Client
+from unittest.mock import patch
 from rest_framework.test import APIClient
 
-from .models import Agent, Department, Project, Task
+from .models import Agent, AgentExecution, Department, Project, Task
 
 
 class HealthEndpointTests(TestCase):
@@ -177,3 +178,86 @@ class ProjectAndTaskTests(TestCase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertIn("Only active agents", str(response.data))
+
+
+class AgentExecutionApiTests(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.admin = user_model.objects.create_superuser(
+            username="execution-chairman", email="execution@example.test", password="test-only-password"
+        )
+        self.api = APIClient()
+        self.api.force_authenticate(user=self.admin)
+        self.department = Department.objects.create(name="Execution Test", slug="execution-test")
+        self.agent = Agent.objects.create(
+            name="Execution Test Agent",
+            slug="execution-test-agent",
+            department=self.department,
+            role="Analyst",
+            status=Agent.Status.ACTIVE,
+            autonomy_level=Agent.AutonomyLevel.STANDARD,
+        )
+        self.project = Project.objects.create(name="Execution Project", created_by=self.admin)
+        self.task = Task.objects.create(
+            project=self.project,
+            title="Analyze requirements",
+            assigned_agent=self.agent,
+            created_by=self.admin,
+        )
+
+    @patch("core.tasks.execute_agent_task.delay")
+    def test_active_agent_execution_is_queued(self, enqueue):
+        response = self.api.post(
+            "/api/executions/",
+            {"task": self.task.id, "input_prompt": "Analyze the task and propose a plan."},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.data["status"], AgentExecution.Status.QUEUED)
+        enqueue.assert_called_once()
+
+    @patch("core.tasks.execute_agent_task.delay")
+    def test_approval_required_agent_waits_until_chairman_approves(self, enqueue):
+        self.agent.autonomy_level = Agent.AutonomyLevel.APPROVAL_REQUIRED
+        self.agent.save(update_fields=["autonomy_level"])
+        response = self.api.post(
+            "/api/executions/",
+            {"task": self.task.id, "input_prompt": "Prepare a deployment plan."},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.data["status"], AgentExecution.Status.AWAITING_APPROVAL)
+        enqueue.assert_not_called()
+
+        approval = self.api.post(f"/api/executions/{response.data['id']}/approve/", {}, format="json")
+        self.assertEqual(approval.status_code, 202)
+        self.assertEqual(approval.data["status"], AgentExecution.Status.QUEUED)
+        enqueue.assert_called_once()
+
+    def test_unassigned_task_cannot_be_executed(self):
+        self.task.assigned_agent = None
+        self.task.save(update_fields=["assigned_agent"])
+        response = self.api.post(
+            "/api/executions/",
+            {"task": self.task.id, "input_prompt": "Do the work."},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+
+    @patch("core.tasks.generate_agent_response", return_value=("Requirements analysis complete.", "test-model"))
+    def test_worker_saves_agent_output_and_moves_task_to_review(self, generate):
+        execution = AgentExecution.objects.create(
+            task=self.task,
+            agent=self.agent,
+            requested_by=self.admin,
+            input_prompt="Analyze the task.",
+        )
+        from .tasks import execute_agent_task
+        result = execute_agent_task.run(execution.id)
+        execution.refresh_from_db()
+        self.task.refresh_from_db()
+        self.assertEqual(result, AgentExecution.Status.SUCCEEDED)
+        self.assertEqual(execution.output_text, "Requirements analysis complete.")
+        self.assertEqual(execution.model, "test-model")
+        self.assertEqual(self.task.status, Task.Status.IN_REVIEW)
+        generate.assert_called_once()
