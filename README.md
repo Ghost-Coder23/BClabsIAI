@@ -54,7 +54,7 @@ This is a modular-monolith starting point. Services will only be split out when 
 
 ## Current status
 
-Project foundation and MVP scope are being established. Implementation progress and decisions will be recorded in the documentation.
+The project includes the Chairman dashboard foundation, department/agent registry, projects and tasks, provider/model management, encrypted provider-key storage, smart model routing, provider fallback, and usage/cost reporting foundations. OpenRouter has been manually verified from Windows PowerShell, but it has **not yet been configured in the deployed BC Labs AI application**. Follow the [OpenRouter setup and end-to-end testing guide](docs/OPENROUTER_SETUP_AND_TESTING.md) before treating the integration as complete.
 
 ## Getting started
 
