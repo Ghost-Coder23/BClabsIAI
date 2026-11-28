@@ -63,17 +63,27 @@ class WorkforceRegistryTests(TestCase):
     def test_command_summary_uses_real_database_counts(self):
         self.client.force_authenticate(user=self.admin)
         department = Department.objects.create(name="Test Marketing", slug="test-marketing")
-        Agent.objects.create(
+        agent = Agent.objects.create(
             name="Market Research Agent",
             slug="market-research-agent",
             department=department,
             role="Market Research",
             status=Agent.Status.ACTIVE,
         )
+        project = Project.objects.create(name="Approval Summary Project", created_by=self.admin)
+        task = Task.objects.create(
+            project=project, title="Review campaign", assigned_agent=agent, created_by=self.admin,
+        )
+        AgentExecution.objects.create(
+            task=task, agent=agent, requested_by=self.admin,
+            input_prompt="Prepare the campaign plan.",
+            status=AgentExecution.Status.AWAITING_APPROVAL,
+        )
         response = self.client.get("/api/command-summary/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["agents"], 1)
         self.assertEqual(response.data["active_agents"], 1)
+        self.assertEqual(response.data["pending_approvals"], 1)
 
 
 class ChairmanSessionAuthTests(TestCase):
