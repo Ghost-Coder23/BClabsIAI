@@ -13,6 +13,7 @@ READ_ONLY_TOOLS = {
     "browser.wait",
     "browser.extract_text",
     "browser.screenshot",
+    "browser.print_pdf",
 }
 WRITE_TOOLS = {
     "browser.click",
@@ -65,6 +66,7 @@ def _validate_action(action, allowed_tools):
         "browser.wait": {"tool", "milliseconds"},
         "browser.extract_text": {"tool"},
         "browser.screenshot": {"tool"},
+        "browser.print_pdf": {"tool"},
     }[tool]
     if set(action) - allowed_keys:
         raise BrowserToolError(f"Unexpected parameters supplied to {tool}.")
@@ -174,6 +176,10 @@ def run_browser_plan(plan, execution_id):
                         image_path = evidence_dir / f"execution-{execution_id}-step-{index}.png"
                         page.screenshot(path=str(image_path), full_page=True)
                         detail["evidence_path"] = str(image_path)
+                    elif tool == "browser.print_pdf":
+                        pdf_path = evidence_dir / f"execution-{execution_id}-step-{index}.pdf"
+                        page.pdf(path=str(pdf_path), format="A4", print_background=True)
+                        detail["evidence_path"] = str(pdf_path)
                     if len(blocked_navigations) > blocked_before:
                         raise BrowserToolError("A navigation to a domain outside the allowlist was blocked.")
                     results.append(detail)
