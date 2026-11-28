@@ -7,7 +7,7 @@ The Chairman dashboard includes an AI Model Management page at `/models`.
 Provider API keys are encrypted in the backend database using Fernet. Generate a dedicated key:
 
 ```bash
-python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+python -c "import base64,secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"
 ```
 
 Put the generated value in the root `.env` file:
