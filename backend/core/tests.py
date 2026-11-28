@@ -454,6 +454,76 @@ class AIUsageAndRoutingTests(TestCase):
         self.assertIn("Automatic fallback", result[3]["routing_reason"])
         self.assertEqual(request.call_count, 2)
 
+    def test_real_provider_router_and_worker_complete_execution_end_to_end(self):
+        provider = self.make_provider("Integrated Provider", "integrated-provider", default=True)
+        AIModel.objects.create(
+            provider=provider,
+            model_id="integrated-free-model",
+            capabilities=["text", "coding", "reasoning"],
+            pricing_status=AIModel.PricingStatus.FREE,
+        )
+        execution = AgentExecution.objects.create(
+            task=self.task,
+            agent=self.agent,
+            requested_by=self.admin,
+            input_prompt="Implement and explain a small Django API endpoint.",
+        )
+        response_payload = {
+            "choices": [{"message": {"content": "The endpoint implementation plan is ready."}}],
+            "usage": {"prompt_tokens": 75, "completion_tokens": 45, "total_tokens": 120},
+        }
+        with patch("core.services.ai_provider._request_json", return_value=response_payload) as request:
+            from .tasks import execute_agent_task
+            result = execute_agent_task.run(execution.id)
+
+        execution.refresh_from_db()
+        self.task.refresh_from_db()
+        self.assertEqual(result, AgentExecution.Status.SUCCEEDED)
+        self.assertEqual(execution.output_text, "The endpoint implementation plan is ready.")
+        self.assertEqual(execution.provider, "Integrated Provider")
+        self.assertEqual(execution.model, "integrated-free-model")
+        self.assertEqual(execution.total_tokens, 120)
+        self.assertTrue(execution.usage_reported)
+        self.assertEqual(execution.estimated_cost_usd, Decimal("0"))
+        self.assertEqual(execution.attempts, 1)
+        self.assertEqual(self.task.status, Task.Status.IN_REVIEW)
+        self.assertEqual(request.call_count, 1)
+        self.assertEqual(
+            request.call_args.args[0],
+            "https://integrated-provider.example.test/v1/chat/completions",
+        )
+
+    def test_worker_marks_execution_failed_when_all_provider_routes_fail(self):
+        provider = self.make_provider("Unavailable Provider", "unavailable-provider", default=True)
+        AIModel.objects.create(
+            provider=provider,
+            model_id="unavailable-model",
+            capabilities=["text", "coding", "reasoning"],
+            pricing_status=AIModel.PricingStatus.FREE,
+        )
+        execution = AgentExecution.objects.create(
+            task=self.task,
+            agent=self.agent,
+            requested_by=self.admin,
+            input_prompt="Implement the requested endpoint.",
+        )
+        from .services.ai_provider import AIProviderError
+        with patch(
+            "core.services.ai_provider._request_json",
+            side_effect=AIProviderError("Provider temporarily unavailable"),
+        ) as request:
+            from .tasks import execute_agent_task
+            result = execute_agent_task.run(execution.id)
+
+        execution.refresh_from_db()
+        self.task.refresh_from_db()
+        self.assertEqual(result, AgentExecution.Status.FAILED)
+        self.assertIn("All eligible AI model routes failed", execution.error_message)
+        self.assertEqual(execution.attempts, 1)
+        self.assertIsNotNone(execution.finished_at)
+        self.assertEqual(self.task.status, Task.Status.TODO)
+        self.assertEqual(request.call_count, 1)
+
     def test_paid_model_cost_is_calculated_from_reported_tokens(self):
         provider = self.make_provider("Paid Metered Provider", "paid-metered-provider", default=True)
         model = AIModel.objects.create(
