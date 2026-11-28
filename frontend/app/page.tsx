@@ -17,13 +17,19 @@ function MetricCard({ label, value, note, icon: Icon }: { label: string; value: 
   return <article className="metric-card"><div className="metric-top"><span>{label}</span><span className="metric-icon"><Icon size={17}/></span></div><strong>{value}</strong><small>{note}</small></article>;
 }
 export default function Home() {
+  const router = useRouter();
+  const [summary,setSummary] = useState<Summary|null>(null);
   const [health,setHealth] = useState<Health|null>(null);
   const [healthError,setHealthError] = useState(false);
   useEffect(() => {
+    apiRequest<{authenticated:boolean}>("/auth/me/")
+      .then(()=>apiRequest<Summary>("/command-summary/"))
+      .then(setSummary)
+      .catch(()=>router.replace("/login"));
     const base = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api";
     fetch(`${base}/health/`).then(r => { if(!r.ok) throw new Error("API unavailable"); return r.json(); })
       .then((data:Health)=>setHealth(data)).catch(()=>setHealthError(true));
-  },[]);
+  },[router]);
   const apiState = health?.status === "ok" ? "Operational" : healthError ? "Unavailable" : "Checking";
   return <main className="app-shell">
     <aside className="sidebar">
