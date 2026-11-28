@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import AIModel, AIProvider, Agent, AgentExecution, Department, Project, Task
+from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, Department, Project, Task
 
 
 class DepartmentSerializer(serializers.ModelSerializer):
@@ -62,6 +62,15 @@ class AgentExecutionSerializer(serializers.ModelSerializer):
             "prompt_tokens", "completion_tokens", "total_tokens", "usage_reported",
             "estimated_cost_usd", "latency_ms", "error_message", "attempts", "started_at", "finished_at", "created_at", "updated_at",
         )
+        read_only_fields = fields
+
+
+class AgentExecutionEventSerializer(serializers.ModelSerializer):
+    actor_username = serializers.CharField(source="actor.get_username", read_only=True, allow_null=True)
+
+    class Meta:
+        model = AgentExecutionEvent
+        fields = ("id", "event_type", "message", "details", "actor", "actor_username", "created_at")
         read_only_fields = fields
 
 
