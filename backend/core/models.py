@@ -162,6 +162,13 @@ class AgentExecution(models.Model):
     error_message = models.TextField(blank=True)
     attempts = models.PositiveSmallIntegerField(default=0)
     recovery_count = models.PositiveSmallIntegerField(default=0)
+    class ExecutionMode(models.TextChoices):
+        TEXT = "text", "Text response"
+        BROWSER = "browser", "Browser automation"
+
+    execution_mode = models.CharField(max_length=12, choices=ExecutionMode.choices, default=ExecutionMode.TEXT)
+    tool_plan = models.JSONField(default=dict, blank=True)
+    tool_results = models.JSONField(default=list, blank=True)
     started_at = models.DateTimeField(null=True, blank=True)
     finished_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
