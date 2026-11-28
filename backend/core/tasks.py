@@ -25,7 +25,7 @@ def execute_agent_task(self, execution_id):
         execution.error_message = ""
         execution.save(update_fields=["status", "started_at", "attempts", "error_message", "updated_at"])
         record_execution_event(
-            execution, AgentExecution.EventType.STARTED, "Worker started execution.",
+            execution, AgentExecutionEvent.EventType.STARTED, "Worker started execution.",
             details={"attempt": execution.attempts},
         )
 
@@ -66,7 +66,7 @@ def execute_agent_task(self, execution_id):
         execution.finished_at = timezone.now()
         execution.save(update_fields=["output_text", "model", "provider", "routing_reason", "prompt_tokens", "completion_tokens", "total_tokens", "usage_reported", "estimated_cost_usd", "latency_ms", "status", "finished_at", "updated_at"])
         record_execution_event(
-            execution, AgentExecution.EventType.SUCCEEDED, "Execution completed successfully.",
+            execution, AgentExecutionEvent.EventType.SUCCEEDED, "Execution completed successfully.",
             details={"provider": provider_name, "model": model, "attempt": execution.attempts,
                      "total_tokens": execution.total_tokens},
         )
@@ -77,7 +77,7 @@ def execute_agent_task(self, execution_id):
     except AIProviderError as exc:
         execution.error_message = str(exc)
         record_execution_event(
-            execution, AgentExecution.EventType.PROVIDER_ATTEMPT_FAILED,
+            execution, AgentExecutionEvent.EventType.PROVIDER_ATTEMPT_FAILED,
             "An AI provider route failed.",
             details={"attempt": execution.attempts, "retryable": exc.retryable,
                      "error": str(exc)[:500]},
@@ -88,7 +88,7 @@ def execute_agent_task(self, execution_id):
             execution.started_at = None
             execution.save(update_fields=["error_message", "status", "finished_at", "started_at", "updated_at"])
             record_execution_event(
-                execution, AgentExecution.EventType.RETRY_SCHEDULED,
+                execution, AgentExecutionEvent.EventType.RETRY_SCHEDULED,
                 "Transient provider failure; execution returned to the queue.",
                 details={"attempt": execution.attempts, "next_retry": self.request.retries + 1},
             )
@@ -97,7 +97,7 @@ def execute_agent_task(self, execution_id):
         execution.finished_at = timezone.now()
         execution.save(update_fields=["error_message", "status", "finished_at", "updated_at"])
         record_execution_event(
-            execution, AgentExecution.EventType.FAILED, "Execution failed.",
+            execution, AgentExecutionEvent.EventType.FAILED, "Execution failed.",
             details={"attempt": execution.attempts, "error": str(exc)[:500]},
         )
         return execution.status
@@ -144,7 +144,7 @@ def recover_stale_agent_executions():
                 "error_message", "updated_at",
             ])
             record_execution_event(
-                execution, AgentExecution.EventType.RECOVERED,
+                execution, AgentExecutionEvent.EventType.RECOVERED,
                 "Stale worker lease expired; execution was requeued.",
                 details={"recovery_count": execution.recovery_count,
                          "previous_attempts": execution.attempts},
