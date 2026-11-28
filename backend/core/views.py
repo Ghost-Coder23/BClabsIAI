@@ -1,5 +1,5 @@
 from django.db import connection
-from django.db.models import Count
+from django.db.models import Count, Sum, Avg
 from django.utils import timezone
 from django.http import JsonResponse
 from rest_framework import permissions, viewsets
@@ -190,3 +190,49 @@ class AIModelViewSet(viewsets.ModelViewSet):
         if model.is_default:
             AIModel.objects.exclude(pk=model.pk).update(is_default=False)
 
+
+
+@api_view(["GET"])
+@permission_classes([AdminWritePermission])
+def usage_summary(request):
+    executions = AgentExecution.objects.filter(status=AgentExecution.Status.SUCCEEDED)
+    totals = executions.aggregate(
+        executions=Count("id"),
+        prompt_tokens=Sum("prompt_tokens"),
+        completion_tokens=Sum("completion_tokens"),
+        total_tokens=Sum("total_tokens"),
+        estimated_cost_usd=Sum("estimated_cost_usd"),
+        average_latency_ms=Avg("latency_ms"),
+    )
+    unknown_pricing = executions.filter(estimated_cost_usd__isnull=True).count()
+    by_model = list(
+        executions.values("provider", "model")
+        .annotate(
+            executions=Count("id"),
+            total_tokens=Sum("total_tokens"),
+            estimated_cost_usd=Sum("estimated_cost_usd"),
+        )
+        .order_by("-executions")[:20]
+    )
+    by_agent = list(
+        executions.values("agent__name", "agent__department__name")
+        .annotate(
+            executions=Count("id"),
+            total_tokens=Sum("total_tokens"),
+            estimated_cost_usd=Sum("estimated_cost_usd"),
+        )
+        .order_by("-executions")[:20]
+    )
+    return Response({
+        "totals": {
+            "executions": totals["executions"] or 0,
+            "prompt_tokens": totals["prompt_tokens"] or 0,
+            "completion_tokens": totals["completion_tokens"] or 0,
+            "total_tokens": totals["total_tokens"] or 0,
+            "estimated_cost_usd": str(totals["estimated_cost_usd"]) if totals["estimated_cost_usd"] is not None else None,
+            "average_latency_ms": round(totals["average_latency_ms"] or 0),
+            "unknown_pricing_executions": unknown_pricing,
+        },
+        "by_model": by_model,
+        "by_agent": by_agent,
+    })
