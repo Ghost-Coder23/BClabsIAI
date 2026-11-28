@@ -204,3 +204,9 @@
 .browser-tool-permissions label span,.browser-tool-permissions label b,.browser-tool-permissions label small{display:block}
 .browser-tool-permissions label b{color:#4e5669;font-size:9px}
 .browser-tool-permissions label small{margin-top:2px;color:#8a92a1;font-size:8px;font-weight:400}
+
+
+.approval-browser-plan{margin:12px 0;padding:12px;border:1px solid #e7e8f1;border-radius:8px;background:#fafbff}
+.approval-browser-plan>div>b{display:block;color:#8a91a2;font-size:8px;letter-spacing:.1em;margin-bottom:5px}
+.approval-browser-plan>div>span{display:block;color:#4d5669;font-size:10px;font-weight:600}
+.approval-browser-plan pre{margin:8px 0 0;padding:8px 10px;max-height:130px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:6px;background:#f0f2f7;color:#505a6e;font-size:9px;line-height:1.5}
