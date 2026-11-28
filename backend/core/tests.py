@@ -248,6 +248,32 @@ class AgentExecutionApiTests(TestCase):
         self.assertEqual(approval.data["status"], AgentExecution.Status.QUEUED)
         enqueue.assert_called_once()
 
+    def test_chairman_can_reject_an_execution_waiting_for_approval(self):
+        execution = AgentExecution.objects.create(
+            task=self.task,
+            agent=self.agent,
+            requested_by=self.admin,
+            input_prompt="Prepare a deployment plan.",
+            status=AgentExecution.Status.AWAITING_APPROVAL,
+        )
+        response = self.api.post(f"/api/executions/{execution.id}/reject/", {}, format="json")
+        execution.refresh_from_db()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["status"], AgentExecution.Status.CANCELLED)
+        self.assertEqual(execution.error_message, "Rejected by Chairman.")
+        self.assertIsNotNone(execution.finished_at)
+
+    def test_reject_is_not_allowed_after_an_execution_leaves_approval_queue(self):
+        execution = AgentExecution.objects.create(
+            task=self.task,
+            agent=self.agent,
+            requested_by=self.admin,
+            input_prompt="Prepare a deployment plan.",
+            status=AgentExecution.Status.QUEUED,
+        )
+        response = self.api.post(f"/api/executions/{execution.id}/reject/", {}, format="json")
+        self.assertEqual(response.status_code, 400)
+
     def test_unassigned_task_cannot_be_executed(self):
         self.task.assigned_agent = None
         self.task.save(update_fields=["assigned_agent"])
