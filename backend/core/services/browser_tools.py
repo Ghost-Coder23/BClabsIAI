@@ -134,7 +134,8 @@ def run_browser_plan(plan, execution_id):
 
         def guard_navigation(route):
             request = route.request
-            if request.is_navigation_request() and request.frame == page.main_frame:
+            frame = request.frame
+            if request.is_navigation_request() and frame == frame.page.main_frame:
                 try:
                     validate_navigation_url(request.url)
                 except BrowserToolError:
@@ -143,7 +144,7 @@ def run_browser_plan(plan, execution_id):
                     return
             route.continue_()
 
-        page.route("**/*", guard_navigation)
+        context.route("**/*", guard_navigation)
         try:
             for index, action in enumerate(plan["actions"], start=1):
                 tool = action["tool"]
