@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Agent, AgentExecution, Department, Project, Task
+from .models import AIModel, AIProvider, Agent, AgentExecution, Department, Project, Task
 
 
 class DepartmentSerializer(serializers.ModelSerializer):
@@ -62,3 +62,63 @@ class AgentExecutionSerializer(serializers.ModelSerializer):
             "attempts", "started_at", "finished_at", "created_at", "updated_at",
         )
         read_only_fields = fields
+
+
+class AIProviderSerializer(serializers.ModelSerializer):
+    api_key = serializers.CharField(write_only=True, required=False, allow_blank=True, trim_whitespace=False)
+    key_configured = serializers.SerializerMethodField()
+    masked_key = serializers.SerializerMethodField()
+    model_count = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = AIProvider
+        fields = (
+            "id", "name", "slug", "base_url", "api_key", "key_configured", "masked_key",
+            "is_active", "is_default", "model_count", "created_at", "updated_at",
+        )
+        read_only_fields = ("id", "slug", "key_configured", "masked_key", "model_count", "created_at", "updated_at")
+
+    def get_key_configured(self, obj):
+        return bool(obj.api_key_encrypted)
+
+    def get_masked_key(self, obj):
+        return f"••••••••{obj.key_last_four}" if obj.key_last_four else ""
+
+    def create(self, validated_data):
+        api_key = validated_data.pop("api_key", "").strip()
+        if api_key:
+            from .services.key_vault import encrypt_api_key
+            validated_data["api_key_encrypted"] = encrypt_api_key(api_key)
+            validated_data["key_last_four"] = api_key[-4:]
+        return AIProvider.objects.create(**validated_data)
+
+    def update(self, instance, validated_data):
+        api_key = validated_data.pop("api_key", None)
+        if api_key is not None and api_key.strip():
+            from .services.key_vault import encrypt_api_key
+            instance.api_key_encrypted = encrypt_api_key(api_key.strip())
+            instance.key_last_four = api_key.strip()[-4:]
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+        instance.save()
+        return instance
+
+
+class AIModelSerializer(serializers.ModelSerializer):
+    provider_name = serializers.CharField(source="provider.name", read_only=True)
+    provider_is_active = serializers.BooleanField(source="provider.is_active", read_only=True)
+
+    class Meta:
+        model = AIModel
+        fields = (
+            "id", "provider", "provider_name", "provider_is_active", "model_id", "display_name",
+            "capabilities", "context_window", "input_cost_per_million", "output_cost_per_million",
+            "is_enabled", "is_default", "created_at", "updated_at",
+        )
+        read_only_fields = ("id", "provider_name", "provider_is_active", "created_at", "updated_at")
+
+    def validate(self, attrs):
+        provider = attrs.get("provider", getattr(self.instance, "provider", None))
+        if provider and not provider.is_active:
+            raise serializers.ValidationError({"provider": "Activate the provider before adding models."})
+        return attrs
