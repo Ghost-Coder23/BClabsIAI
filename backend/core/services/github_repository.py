@@ -50,6 +50,24 @@ def _normalize_repository_path(path):
     return normalized
 
 
+def _is_sensitive_repository_path(path):
+    sensitive_names = {
+        ".env",
+        ".env.local",
+        ".env.production",
+        ".env.development",
+        "id_rsa",
+        "id_ed25519",
+        "secrets.json",
+        "credentials.json",
+    }
+    parts = [part.lower() for part in path.split("/") if part]
+    if any(part in sensitive_names for part in parts):
+        return True
+    filename = parts[-1] if parts else ""
+    return filename.endswith((".pem", ".key", ".p12", ".pfx", ".keystore"))
+
+
 def _request_github(path, token=None):
     url = "https://api.github.com" + path
     headers = {
@@ -88,6 +106,8 @@ def _request_github(path, token=None):
 def inspect_repository(repository_url, path="", token=None):
     owner, repository = parse_repository_url(repository_url)
     normalized_path = _normalize_repository_path(path)
+    if normalized_path and _is_sensitive_repository_path(normalized_path):
+        raise GitHubRepositoryError("Potential secret or credential files are blocked from repository inspection.")
     encoded_owner = quote(owner, safe="")
     encoded_repository = quote(repository, safe="")
     base = f"/repos/{encoded_owner}/{encoded_repository}"
