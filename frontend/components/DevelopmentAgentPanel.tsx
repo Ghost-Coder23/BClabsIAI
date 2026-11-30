@@ -72,7 +72,10 @@ export function DevelopmentAgentPanel({ projectId }: { projectId: number }) {
       ["queued", "generating", "approved", "applying"].includes(item.status)
       || (item.status === "applied" && ["not_started", "pending"].includes(item.ci_status))
       || (item.ci_status === "failure" && item.repair_attempt < 2
-          && !items.some((child) => child.parent_work_item === item.id))
+          && !items.some((child) =>
+            child.parent_work_item === (item.parent_work_item ?? item.id)
+            && child.repair_attempt > item.repair_attempt
+          ))
     );
     if (!hasPending) return;
     const timer = window.setInterval(() => { void load(); }, 7000);
