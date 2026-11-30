@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import AIModel, AIProvider, Agent, AgentExecution, BudgetPolicy, BudgetReservation, ClientAccount, ClientMembership, ClientSubscription, CRMLead, Department, FinanceLedgerEntry, Invoice, InvoiceLine, MarketingCampaign, CampaignRecipient, Payment, Project, ServicePlan, SupportTicket, Task, TicketMessage
+from .models import AIModel, AIProvider, Agent, AgentExecution, BudgetPolicy, BudgetReservation, ClientAccount, ClientMembership, ClientSubscription, CRMLead, Department, FinanceLedgerEntry, Invoice, InvoiceLine, MarketingCampaign, CampaignRecipient, Payment, Project, ProjectMilestone, ServicePlan, TimeEntry, SupportTicket, Task, TicketMessage
 
 
 @admin.register(Department)
@@ -174,4 +174,19 @@ class CampaignRecipientAdmin(admin.ModelAdmin):
     list_display = ("campaign", "lead", "client", "status", "last_activity_at")
     list_filter = ("status", "campaign")
     search_fields = ("campaign__name", "lead__company_name", "client__name")
+    readonly_fields = ("created_at",)
+
+
+@admin.register(ProjectMilestone)
+class ProjectMilestoneAdmin(admin.ModelAdmin):
+    list_display = ("title", "project", "status", "start_date", "due_date", "owner", "sort_order")
+    list_filter = ("status", "project")
+    search_fields = ("title", "project__name", "description")
+
+
+@admin.register(TimeEntry)
+class TimeEntryAdmin(admin.ModelAdmin):
+    list_display = ("task", "user", "entry_date", "hours", "billable")
+    list_filter = ("entry_date", "billable", "user")
+    search_fields = ("task__title", "task__project__name", "description")
     readonly_fields = ("created_at",)
