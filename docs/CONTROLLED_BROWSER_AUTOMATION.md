@@ -83,7 +83,7 @@ Content-Type: application/json
 }
 ```
 
-The adaptive browser operator asks the model for exactly one next action at a time. After each action it reopens the saved project session, observes the current page URL/title/text, stores a bounded history, and asks the model what to do next. It does not execute a precomputed multi-action script. Read-only actions can run automatically when the agent's autonomy setting permits it. Every click, fill, select or press pauses at `awaiting_approval`; each approval authorizes only that single proposed action, not future actions. Review the pending action in `tool_plan` before approving. The loop is bounded by `BROWSER_MAX_ACTIONS` and `BROWSER_MAX_EXECUTION_SECONDS`. If the model reports that it needs information, the execution stops with a clear needs-input message rather than claiming success.
+The adaptive browser operator asks the model for exactly one next action at a time. After each action it observes the current page URL/title/text in the same live Playwright context, stores a bounded history, and asks the model what to do next. The context remains open during the workflow so unsaved ERP form values are retained. It does not execute a precomputed multi-action script. Read-only actions can run automatically when the agent's autonomy setting permits it. The workflow pauses before its first click, fill, select or press action. The Chairman reviews the pending action and approves state-changing actions for this workflow only; that grant does not apply to other tasks or projects. Subsequent adaptive actions continue in the same Playwright context. Review the pending action and goal in `tool_plan` before approving. The loop is bounded by `BROWSER_MAX_ACTIONS` and `BROWSER_MAX_EXECUTION_SECONDS`. If the model reports that it needs information, the execution stops with a clear needs-input message rather than claiming success.
 
 The read-only event endpoint remains available at:
 
@@ -102,7 +102,6 @@ This is the first controlled vertical slice, not a production-ready autonomous E
 - The browser runs headlessly in the worker; it does not attach to a user's already-open desktop browser.
 - The tool registry supports a small set of semantic actions. Complex widgets, file upload/download, multi-tab workflows and application-specific ERP APIs are not implemented.
 - A website may change its layout and cause a locator to fail. The adaptive loop observes after each action and can choose a different next step, but it still stops on a failed locator rather than attempting unsafe blind retries.
-- The browser context is reopened for each adaptive action using the encrypted project profile. Cookies and local storage are persisted, but in-memory JavaScript state, open tabs and transient page state are not preserved between actions.
 - Ambiguous click/fill/select targets must match exactly one element; otherwise the action fails safely.
 - The AI may still misunderstand a page or make a poor next-step choice. Treat its observation as assistance, not proof of business correctness; review each state-changing action.
 - The system has not yet been tested against a live ERP instance. Use a sandbox/test company and test records first.
