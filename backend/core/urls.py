@@ -8,10 +8,15 @@ from .views import (
     AgentExecutionViewSet,
     AgentViewSet,
     BrowserProfileViewSet,
+    ClientAccountViewSet,
+    ClientMembershipViewSet,
+    ClientPortalViewSet,
+    CRMLeadViewSet,
     BudgetReservationViewSet,
     DepartmentViewSet,
     DevelopmentWorkItemViewSet,
     ProjectViewSet,
+    SupportTicketViewSet,
     TaskViewSet,
     budget_policy,
     command_summary,
@@ -23,6 +28,11 @@ router = DefaultRouter()
 router.register("departments", DepartmentViewSet, basename="department")
 router.register("agents", AgentViewSet, basename="agent")
 router.register("projects", ProjectViewSet, basename="project")
+router.register("clients", ClientAccountViewSet, basename="client")
+router.register("client-memberships", ClientMembershipViewSet, basename="client-membership")
+router.register("crm/leads", CRMLeadViewSet, basename="crm-lead")
+router.register("support/tickets", SupportTicketViewSet, basename="support-ticket")
+router.register("portal", ClientPortalViewSet, basename="client-portal")
 router.register("browser-profiles", BrowserProfileViewSet, basename="browser-profile")
 router.register("budget/reservations", BudgetReservationViewSet, basename="budget-reservation")
 router.register("tasks", TaskViewSet, basename="task")
