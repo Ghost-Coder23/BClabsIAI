@@ -457,3 +457,130 @@ def inspect_development_ci(work_item):
         "failure_context": "\n\n".join(excerpts)[-18000:],
         "failed_jobs": names[:8],
     }
+
+
+def start_isolated_validation(work_item):
+    """Build the exact proposed patch on a short-lived, non-main ref."""
+    if not work_item.base_commit_sha or not work_item.patch_files:
+        raise DevelopmentAgentError("A complete proposed patch and base commit are required for validation.")
+    owner, repository, api = _base(work_item.project.repository_url)
+    main_ref = _github(owner, repository, api + "/git/ref/heads/main")
+    if main_ref.get("object", {}).get("sha") != work_item.base_commit_sha:
+        raise DevelopmentAgentError("main changed after proposal generation. Regenerate the proposal before validation.")
+    branch = "bclabs-ai/validate/%s-%s" % (work_item.pk, work_item.base_commit_sha[:8])
+    tree_entries = []
+    for item in work_item.patch_files:
+        path = _normalize_repository_path(item.get("path", ""))
+        content = item.get("proposed_content", "")
+        if _blocked(path) or not isinstance(content, str):
+            raise DevelopmentAgentError("Validation patch failed path or content safety checks.")
+        mode = item.get("mode", "100644")
+        if mode not in ("100644", "100755"):
+            raise DevelopmentAgentError("Unsupported file mode in validation patch.")
+        tree_entries.append({"path": path, "mode": mode, "type": "blob", "content": content})
+    tree = _github(owner, repository, api + "/git/trees", method="POST", payload={
+        "base_tree": _github(owner, repository, api + "/git/commits/" + work_item.base_commit_sha).get("tree", {}).get("sha"),
+        "tree": tree_entries,
+    })
+    if not tree.get("sha"):
+        raise DevelopmentAgentError("GitHub did not create the isolated validation tree.")
+    commit = _github(owner, repository, api + "/git/commits", method="POST", payload={
+        "message": "BC Labs AI validation for request #%s" % work_item.pk,
+        "tree": tree["sha"],
+        "parents": [work_item.base_commit_sha],
+    })
+    commit_sha = commit.get("sha")
+    if not commit_sha:
+        raise DevelopmentAgentError("GitHub did not create the isolated validation commit.")
+    _github(owner, repository, api + "/git/refs", method="POST", payload={
+        "ref": "refs/heads/" + branch,
+        "sha": commit_sha,
+    })
+    work_item.validation_status = "pending"
+    work_item.validation_branch = branch
+    work_item.validation_commit_sha = commit_sha
+    work_item.validation_summary = "Temporary validation branch created. Waiting for isolated backend and frontend checks."
+    work_item.validation_checked_at = None
+    work_item.save(update_fields=[
+        "validation_status", "validation_branch", "validation_commit_sha",
+        "validation_summary", "validation_checked_at", "updated_at",
+    ])
+    return work_item
+
+
+def inspect_isolated_validation(work_item):
+    """Inspect Actions for the temporary ref and delete that ref after a terminal result."""
+    from django.utils import timezone
+
+    if not work_item.validation_branch or not work_item.validation_commit_sha:
+        raise DevelopmentAgentError("No isolated validation ref has been recorded.")
+    owner, repository, api = _base(work_item.project.repository_url)
+    branch_query = quote(work_item.validation_branch, safe="")
+    runs_result = _github(
+        owner, repository,
+        api + "/actions/runs?branch=" + branch_query + "&event=push&per_page=30",
+    )
+    runs = runs_result.get("workflow_runs", []) if isinstance(runs_result, dict) else []
+    matching = [
+        run for run in runs
+        if run.get("head_sha") == work_item.validation_commit_sha
+        and run.get("head_branch") == work_item.validation_branch
+        and run.get("event") == "push"
+    ]
+    matching.sort(key=lambda run: str(run.get("created_at", "")), reverse=True)
+    work_item.validation_checked_at = timezone.now()
+    if not matching:
+        work_item.validation_status = "pending"
+        work_item.validation_summary = "Waiting for the isolated CI workflow to start."
+        work_item.save(update_fields=["validation_status", "validation_summary", "validation_checked_at", "updated_at"])
+        return {"state": "pending", "summary": work_item.validation_summary}
+
+    run = matching[0]
+    work_item.validation_run_id = run.get("id")
+    work_item.validation_run_url = run.get("html_url", "")
+    if run.get("status") != "completed":
+        work_item.validation_status = "pending"
+        work_item.validation_summary = "Isolated CI is running: " + str(run.get("name", "BC Labs AI CI"))
+        work_item.save(update_fields=[
+            "validation_status", "validation_run_id", "validation_run_url",
+            "validation_summary", "validation_checked_at", "updated_at",
+        ])
+        return {"state": "pending", "summary": work_item.validation_summary, "run_url": work_item.validation_run_url}
+
+    if run.get("conclusion") == "success":
+        work_item.validation_status = "success"
+        work_item.validation_summary = "All isolated backend and frontend CI jobs passed. The reviewed diff is eligible for Chairman approval."
+        work_item.save(update_fields=[
+            "validation_status", "validation_run_id", "validation_run_url",
+            "validation_summary", "validation_checked_at", "updated_at",
+        ])
+        _github(owner, repository, api + "/git/refs/heads/" + quote(work_item.validation_branch, safe="/"), method="DELETE")
+        return {"state": "success", "summary": work_item.validation_summary, "run_url": work_item.validation_run_url}
+
+    jobs_result = _github(owner, repository, api + "/actions/runs/" + str(run.get("id")) + "/jobs?per_page=100")
+    jobs = jobs_result.get("jobs", []) if isinstance(jobs_result, dict) else []
+    failed = [job for job in jobs if job.get("conclusion") not in (None, "success", "skipped")]
+    excerpts = []
+    for job in failed[:4]:
+        excerpts.append(str(job.get("name", "Unknown job")) + ": " + str(job.get("conclusion", "failure")))
+        if job.get("id"):
+            excerpts.append(_download_job_logs(owner, repository, api, job["id"]))
+    names = list(dict.fromkeys(str(job.get("name", "Unknown job")) for job in failed))
+    work_item.validation_status = "failure"
+    work_item.validation_summary = (
+        "Isolated CI failed (" + str(run.get("conclusion") or "unknown") + "). Failed jobs: "
+        + (", ".join(names[:8]) if names else "no job details returned")
+        + ". This proposal is blocked from approval."
+    )
+    work_item.save(update_fields=[
+        "validation_status", "validation_run_id", "validation_run_url",
+        "validation_summary", "validation_checked_at", "updated_at",
+    ])
+    _github(owner, repository, api + "/git/refs/heads/" + quote(work_item.validation_branch, safe="/"), method="DELETE")
+    return {
+        "state": "failure",
+        "summary": work_item.validation_summary,
+        "run_url": work_item.validation_run_url,
+        "failure_context": "\n\n".join(excerpts)[-12000:],
+        "failed_jobs": names[:8],
+    }
