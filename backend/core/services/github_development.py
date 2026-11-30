@@ -89,7 +89,12 @@ def _snapshot(repository_url, requested_paths, task):
     tree = _github(owner, repository, api + "/git/trees/" + tree_sha + "?recursive=1")
     if tree.get("truncated"):
         raise DevelopmentAgentError("Repository tree is too large. Specify exact file paths.")
-    entries = {item.get("path"): item for item in tree.get("tree", []) if item.get("type") == "blob" and isinstance(item.get("path"), str)}
+    entries = {
+        item.get("path"): item for item in tree.get("tree", [])
+        if item.get("type") == "blob"
+        and item.get("mode") in ("100644", "100755")
+        and isinstance(item.get("path"), str)
+    }
     if requested_paths:
         paths = [_normalize_repository_path(path) for path in requested_paths]
         if len(paths) > MAX_FILES or len(set(paths)) != len(paths):
@@ -146,7 +151,10 @@ def _snapshot(repository_url, requested_paths, task):
         total += len(original.encode("utf-8"))
         if total > MAX_TOTAL_BYTES:
             raise DevelopmentAgentError("Selected files exceed the total context size limit.")
-        files.append({"path": path, "sha": entries[path]["sha"], "content": original})
+        files.append({
+            "path": path, "sha": entries[path]["sha"],
+            "mode": entries[path].get("mode", "100644"), "content": original,
+        })
     return owner, repository, api, base_sha, tree_sha, files
 
 
@@ -221,6 +229,7 @@ def generate_proposal(work_item):
         changed.append({
             "path": path,
             "original_sha": original["sha"],
+            "mode": original.get("mode", "100644"),
             "original_content": original["content"],
             "proposed_content": content,
         })
@@ -274,7 +283,10 @@ def apply_approved_proposal(work_item):
         content = item.get("proposed_content", "")
         if _blocked(path) or any(marker in content for marker in ("-----BEGIN PRIVATE KEY-----", "-----BEGIN RSA PRIVATE KEY-----", "-----BEGIN OPENSSH PRIVATE KEY-----", "ghp_", "github_pat_", "sk-or-v1-", "AKIA", "xoxb-", "xoxp-", "AIza", "ya29.")):
             raise DevelopmentAgentError("Approved patch failed final safety validation: " + path)
-        tree_entries.append({"path": path, "mode": "100644", "type": "blob", "content": content})
+        file_mode = item.get("mode", "100644")
+        if file_mode not in ("100644", "100755"):
+            raise DevelopmentAgentError("Unsupported file mode in approved patch: " + path)
+        tree_entries.append({"path": path, "mode": file_mode, "type": "blob", "content": content})
     tree = _github(owner, repository, api + "/git/trees", method="POST", payload={
         "base_tree": base_tree, "tree": tree_entries,
     })
