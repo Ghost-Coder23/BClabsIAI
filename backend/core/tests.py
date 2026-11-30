@@ -6,7 +6,7 @@ import os
 from cryptography.fernet import Fernet
 from rest_framework.test import APIClient
 
-from .models import AIModel, AIProvider, Agent, AgentExecution, BudgetPolicy, BudgetReservation, ClientAccount, ClientMembership, CRMLead, Department, Project, SupportTicket, Task, TicketMessage
+from .models import AIModel, AIProvider, Agent, AgentExecution, BudgetPolicy, BudgetReservation, ClientAccount, ClientMembership, ClientSubscription, CRMLead, Department, FinanceLedgerEntry, Invoice, InvoiceLine, Payment, Project, ServicePlan, SupportTicket, Task, TicketMessage
 from .services.key_vault import decrypt_api_key, encrypt_api_key
 
 
@@ -972,3 +972,151 @@ class CRMLeadWorkflowTests(TestCase):
         )
         converted = self.api.post(f"/api/crm/leads/{response.data['id']}/convert/", {}, format="json")
         self.assertEqual(converted.status_code, 400)
+
+
+class BillingAndSubscriptionTests(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.staff = user_model.objects.create_superuser(
+            username="billing-staff", email="billing@example.test", password="billing-test-password"
+        )
+        self.client_user = user_model.objects.create_user(
+            username="billing-client", password="billing-client-password"
+        )
+        self.client_account = ClientAccount.objects.create(name="Billing Client", created_by=self.staff)
+        ClientMembership.objects.create(client=self.client_account, user=self.client_user)
+        self.plan = ServicePlan.objects.create(
+            name="Business Monthly", billing_interval=ServicePlan.Interval.MONTHLY,
+            price_usd=Decimal("50.00"),
+        )
+        self.api = APIClient()
+        self.api.force_authenticate(user=self.staff)
+
+    def make_subscription(self, *, end_offset_days=20, grace=7, status=ClientSubscription.Status.ACTIVE):
+        now = timezone.now()
+        return ClientSubscription.objects.create(
+            client=self.client_account, plan=self.plan, status=status,
+            starts_at=now - timedelta(days=10),
+            current_period_start=now - timedelta(days=10),
+            current_period_end=now + timedelta(days=end_offset_days),
+            grace_period_days=grace, created_by=self.staff,
+        )
+
+    def make_invoice(self, *, subscription=None, total=Decimal("50.00"), due_date=None):
+        invoice = Invoice.objects.create(
+            client=self.client_account, subscription=subscription,
+            status=Invoice.Status.ISSUED, issue_date=timezone.localdate(),
+            due_date=due_date or timezone.localdate() + timedelta(days=7),
+            subtotal=total, total_amount=total, created_by=self.staff,
+        )
+        InvoiceLine.objects.create(
+            invoice=invoice, description="Monthly service", quantity=1, unit_price=total,
+        )
+        return invoice
+
+    def test_portal_entitlement_respects_subscription_grace_period(self):
+        from .services.billing import client_portal_entitled
+        subscription = self.make_subscription(end_offset_days=-3, grace=7)
+        self.assertTrue(client_portal_entitled(self.client_account))
+        subscription.current_period_end = timezone.now() - timedelta(days=9)
+        subscription.save(update_fields=["current_period_end"])
+        self.assertFalse(client_portal_entitled(self.client_account))
+
+    def test_suspended_or_cancelled_subscription_does_not_grant_portal_access(self):
+        from .services.billing import client_portal_entitled
+        self.make_subscription(status=ClientSubscription.Status.SUSPENDED)
+        self.assertFalse(client_portal_entitled(self.client_account))
+
+    def test_billing_sync_marks_past_due_and_suspended_subscriptions(self):
+        from .services.billing import refresh_subscription_statuses
+        past_due = self.make_subscription(end_offset_days=-2, grace=7)
+        suspended = ClientSubscription.objects.create(
+            client=self.client_account, plan=self.plan, status=ClientSubscription.Status.ACTIVE,
+            starts_at=timezone.now() - timedelta(days=30),
+            current_period_start=timezone.now() - timedelta(days=30),
+            current_period_end=timezone.now() - timedelta(days=9),
+            grace_period_days=7, created_by=self.staff,
+        )
+        invoice = self.make_invoice(due_date=timezone.localdate() - timedelta(days=1))
+        refresh_subscription_statuses()
+        past_due.refresh_from_db()
+        suspended.refresh_from_db()
+        invoice.refresh_from_db()
+        self.assertEqual(past_due.status, ClientSubscription.Status.PAST_DUE)
+        self.assertEqual(suspended.status, ClientSubscription.Status.SUSPENDED)
+        self.assertEqual(invoice.status, Invoice.Status.OVERDUE)
+
+    def test_confirmed_payment_creates_income_ledger_and_renews_subscription(self):
+        subscription = self.make_subscription(end_offset_days=10)
+        invoice = self.make_invoice(subscription=subscription)
+        payment = Payment.objects.create(
+            invoice=invoice, amount=Decimal("50.00"), method=Payment.Method.BANK_TRANSFER,
+            reference="BANK-001",
+        )
+        response = self.api.post(f"/api/payments/{payment.id}/confirm/", {}, format="json")
+        self.assertEqual(response.status_code, 200)
+        payment.refresh_from_db()
+        invoice.refresh_from_db()
+        subscription.refresh_from_db()
+        self.assertEqual(payment.status, Payment.Status.CONFIRMED)
+        self.assertEqual(invoice.status, Invoice.Status.PAID)
+        self.assertEqual(FinanceLedgerEntry.objects.filter(payment=payment, entry_type="income").count(), 1)
+        self.assertGreater(subscription.current_period_end, timezone.now() + timedelta(days=30))
+        self.assertEqual(subscription.status, ClientSubscription.Status.ACTIVE)
+
+    def test_payment_confirmation_is_idempotent(self):
+        invoice = self.make_invoice()
+        payment = Payment.objects.create(invoice=invoice, amount=Decimal("50.00"))
+        self.api.post(f"/api/payments/{payment.id}/confirm/", {}, format="json")
+        second = self.api.post(f"/api/payments/{payment.id}/confirm/", {}, format="json")
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(FinanceLedgerEntry.objects.filter(payment=payment).count(), 1)
+
+    def test_invoice_api_calculates_line_totals_and_issues_invoice(self):
+        response = self.api.post(
+            "/api/invoices/",
+            {
+                "client": self.client_account.id,
+                "issue_date": timezone.localdate().isoformat(),
+                "due_date": (timezone.localdate() + timedelta(days=7)).isoformat(),
+                "tax_amount": "2.50",
+                "lines": [
+                    {"description": "Implementation", "quantity": "2", "unit_price": "25.00"},
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["subtotal"], "50.00")
+        self.assertEqual(response.data["total_amount"], "52.50")
+        self.assertTrue(response.data["number"].startswith("BCL-"))
+        issue = self.api.post(f"/api/invoices/{response.data['id']}/issue/", {}, format="json")
+        self.assertEqual(issue.status_code, 200)
+        self.assertEqual(issue.data["status"], Invoice.Status.ISSUED)
+
+    def test_client_can_see_only_issued_or_paid_invoices_for_its_own_account(self):
+        own = self.make_invoice()
+        other = ClientAccount.objects.create(name="Other Billing Client", created_by=self.staff)
+        other_invoice = Invoice.objects.create(
+            client=other, status=Invoice.Status.ISSUED,
+            issue_date=timezone.localdate(), due_date=timezone.localdate() + timedelta(days=7),
+            subtotal=Decimal("25"), total_amount=Decimal("25"), created_by=self.staff,
+        )
+        draft = Invoice.objects.create(
+            client=self.client_account, status=Invoice.Status.DRAFT,
+            issue_date=timezone.localdate(), due_date=timezone.localdate() + timedelta(days=7),
+            created_by=self.staff,
+        )
+        client_api = APIClient()
+        client_api.force_authenticate(user=self.client_user)
+        response = client_api.get("/api/portal/invoices/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([row["id"] for row in response.data], [own.id])
+        self.assertNotIn(other_invoice.id, [row["id"] for row in response.data])
+        self.assertNotIn(draft.id, [row["id"] for row in response.data])
+
+    def test_suspended_subscription_blocks_client_portal_session(self):
+        self.make_subscription(status=ClientSubscription.Status.SUSPENDED)
+        client_api = APIClient()
+        response = client_api.post("/api/auth/login/", {"username": "billing-client", "password": "billing-client-password"}, format="json")
+        self.assertEqual(response.status_code, 401)
