@@ -6,7 +6,7 @@ import os
 from cryptography.fernet import Fernet
 from rest_framework.test import APIClient
 
-from .models import AIModel, AIProvider, Agent, AgentExecution, Department, Project, Task
+from .models import AIModel, AIProvider, Agent, AgentExecution, BudgetPolicy, BudgetReservation, Department, Project, Task
 from .services.key_vault import decrypt_api_key, encrypt_api_key
 
 
@@ -621,3 +621,106 @@ class AIUsageAndRoutingTests(TestCase):
         self.assertEqual(response.data["totals"]["executions"], 1)
         self.assertEqual(response.data["totals"]["estimated_cost_usd"], "0E-8")
         self.assertEqual(response.data["by_model"][0]["model"], "free-coder")
+
+
+class AIBudgetControlTests(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.admin = user_model.objects.create_superuser(
+            username="budget-chairman", email="budget@example.test", password="test-only-password"
+        )
+        self.department = Department.objects.create(name="Budget Department", slug="budget-department")
+        self.agent = Agent.objects.create(
+            name="Budget Agent", slug="budget-agent", department=self.department,
+            role="Analyst", status=Agent.Status.ACTIVE,
+        )
+        self.project = Project.objects.create(name="Budget Project", created_by=self.admin)
+        self.task = Task.objects.create(
+            project=self.project, title="Budget test task", assigned_agent=self.agent,
+            created_by=self.admin,
+        )
+        self.policy = BudgetPolicy.current()
+        self.policy.monthly_budget_usd = Decimal("0.75")
+        self.policy.execution_reserve_usd = Decimal("0.50")
+        self.policy.enabled = True
+        self.policy.save()
+
+    def make_execution(self, title):
+        task = Task.objects.create(
+            project=self.project, title=title, assigned_agent=self.agent, created_by=self.admin,
+        )
+        return AgentExecution.objects.create(
+            task=task, agent=self.agent, requested_by=self.admin, input_prompt="Run budget test.",
+        )
+
+    def test_reservation_blocks_execution_that_would_exceed_company_budget(self):
+        from .services.budget_controls import BudgetLimitExceeded, reserve_execution_budget
+
+        first = self.make_execution("First budget task")
+        second = self.make_execution("Second budget task")
+        reserve_execution_budget(first)
+        with self.assertRaises(BudgetLimitExceeded):
+            reserve_execution_budget(second)
+        self.assertEqual(BudgetReservation.objects.filter(status=BudgetReservation.Status.ACTIVE).count(), 1)
+
+    def test_project_budget_is_enforced(self):
+        from .services.budget_controls import BudgetLimitExceeded, reserve_execution_budget
+
+        self.project.monthly_budget_usd = Decimal("0.25")
+        self.project.save(update_fields=["monthly_budget_usd"])
+        with self.assertRaises(BudgetLimitExceeded):
+            reserve_execution_budget(self.make_execution("Project capped task"))
+
+    def test_unknown_provider_cost_remains_reserved_until_reconciled(self):
+        from .services.budget_controls import BudgetLimitExceeded, reserve_execution_budget, settle_execution_budget
+
+        execution = self.make_execution("Unknown cost task")
+        reserve_execution_budget(execution)
+        settle_execution_budget(execution, succeeded=True)
+        reservation = BudgetReservation.objects.get(execution=execution)
+        self.assertEqual(reservation.status, BudgetReservation.Status.UNKNOWN)
+        with self.assertRaises(BudgetLimitExceeded):
+            reserve_execution_budget(self.make_execution("Next task"))
+
+    def test_known_cost_settlement_reconciles_reserved_amount(self):
+        from .services.budget_controls import reserve_execution_budget, settle_execution_budget, budget_snapshot
+
+        execution = self.make_execution("Known cost task")
+        reserve_execution_budget(execution)
+        execution.estimated_cost_usd = Decimal("0.12")
+        settle_execution_budget(execution, succeeded=True)
+        reservation = BudgetReservation.objects.get(execution=execution)
+        self.assertEqual(reservation.status, BudgetReservation.Status.SETTLED)
+        self.assertEqual(reservation.actual_cost_usd, Decimal("0.12"))
+        snapshot = budget_snapshot()
+        self.assertEqual(Decimal(snapshot["month_to_date_usd"]), Decimal("0.12"))
+
+    def test_failed_execution_releases_reservation(self):
+        from .services.budget_controls import reserve_execution_budget, settle_execution_budget, budget_snapshot
+
+        execution = self.make_execution("Failed task")
+        reserve_execution_budget(execution)
+        settle_execution_budget(execution, succeeded=False)
+        reservation = BudgetReservation.objects.get(execution=execution)
+        self.assertEqual(reservation.status, BudgetReservation.Status.RELEASED)
+        self.assertEqual(Decimal(budget_snapshot()["month_to_date_usd"]), Decimal("0"))
+
+    def test_chairman_can_read_and_update_budget_policy(self):
+        api = APIClient()
+        api.force_authenticate(user=self.admin)
+        response = api.get("/api/budget/policy/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["policy"]["monthly_budget_usd"], "0.75")
+        updated = api.patch("/api/budget/policy/", {"monthly_budget_usd": "2.00"}, format="json")
+        self.assertEqual(updated.status_code, 200)
+        self.assertEqual(updated.data["policy"]["monthly_budget_usd"], "2.00")
+
+    def test_budget_policy_rejects_reserve_above_monthly_cap(self):
+        api = APIClient()
+        api.force_authenticate(user=self.admin)
+        response = api.patch(
+            "/api/budget/policy/",
+            {"monthly_budget_usd": "0.10", "execution_reserve_usd": "0.50"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
