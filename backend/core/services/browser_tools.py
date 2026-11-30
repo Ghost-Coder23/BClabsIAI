@@ -134,6 +134,7 @@ class BrowserSession:
         self.page = None
         self.profile = None
         self.blocked_navigations = []
+        self.close_error = None
 
     def __enter__(self):
         from playwright.sync_api import sync_playwright
@@ -252,26 +253,29 @@ class BrowserSession:
         return detail
 
     def close(self):
-        if self.context is not None:
-            if self.profile:
+        try:
+            if self.context is not None and self.profile:
+                latest_state = self.context.storage_state()
+                self.profile.storage_state_encrypted = encrypt_api_key(
+                    json.dumps(latest_state, separators=(",", ":"))
+                )
+                self.profile.save(update_fields=["storage_state_encrypted", "updated_at"])
+        except Exception:
+            self.close_error = "The browser profile session could not be saved securely."
+        finally:
+            if self.context is not None:
                 try:
-                    latest_state = self.context.storage_state()
-                    self.profile.storage_state_encrypted = encrypt_api_key(
-                        json.dumps(latest_state, separators=(",", ":"))
-                    )
-                    self.profile.save(update_fields=["storage_state_encrypted", "updated_at"])
-                except AIKeyEncryptionError as exc:
-                    # Do not leak the encrypted session or any cookie values.
-                    raise BrowserToolError("The browser profile session could not be saved securely.") from exc
-            self.context.close()
-            self.context = None
-        if self.browser is not None:
-            self.browser.close()
-            self.browser = None
-        if self.manager is not None:
-            self.manager.__exit__(None, None, None)
-            self.manager = None
-
+                    self.context.close()
+                finally:
+                    self.context = None
+            if self.browser is not None:
+                try:
+                    self.browser.close()
+                finally:
+                    self.browser = None
+            if self.manager is not None:
+                self.manager.__exit__(None, None, None)
+                self.manager = None
     def __exit__(self, exc_type, exc_value, traceback):
         self.close()
         return False
