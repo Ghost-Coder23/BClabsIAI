@@ -210,7 +210,7 @@ def run_browser_plan(plan, execution_id, project_id=None):
                     results.append(detail)
                     break
         finally:
-            if profile and storage_state is not None:
+            if profile:
                 try:
                     latest_state = context.storage_state()
                     profile.storage_state_encrypted = encrypt_api_key(json.dumps(latest_state, separators=(",", ":")))
