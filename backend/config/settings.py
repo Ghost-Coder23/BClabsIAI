@@ -86,7 +86,6 @@ BROWSER_ALLOWED_DOMAINS = [
 BROWSER_ACTION_TIMEOUT_MS = int(os.environ.get("BROWSER_ACTION_TIMEOUT_MS", "10000"))
 BROWSER_MAX_ACTIONS = int(os.environ.get("BROWSER_MAX_ACTIONS", "15"))
 BROWSER_MAX_TEXT_CHARS = int(os.environ.get("BROWSER_MAX_TEXT_CHARS", "6000"))
-BROWSER_STORAGE_STATE_PATH = os.environ.get("BROWSER_STORAGE_STATE_PATH", "/app/browser_data/storage_state.json")
 BROWSER_EVIDENCE_DIR = os.environ.get("BROWSER_EVIDENCE_DIR", str(BASE_DIR / "browser_evidence"))
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
