@@ -19,7 +19,8 @@ export default function ProjectsPage() {
   const [client,setClient]=useState("");
   const [description,setDescription]=useState("");
   const [repository,setRepository]=useState("");
-  const [targetDate,setTargetDate]=useState("");\n  const [monthlyBudget,setMonthlyBudget]=useState("");
+  const [targetDate,setTargetDate]=useState("");
+  const [monthlyBudget,setMonthlyBudget]=useState("");
   async function load(){setLoading(true);setError("");try{setItems(await apiRequest<Project[]>("/projects/"));}catch(e){router.replace("/login");setError(e instanceof Error?e.message:"Unable to load projects.");}finally{setLoading(false);}}
   useEffect(()=>{apiRequest("/auth/me/").then(load).catch(()=>router.replace("/login"));},[router]);
   async function create(event:FormEvent<HTMLFormElement>){event.preventDefault();setSaving(true);setError("");try{await apiRequest("/projects/",{method:"POST",body:JSON.stringify({name,client_name:client,description,repository_url:repository,status:"planning",target_date:targetDate||null,monthly_budget_usd:monthlyBudget||null})});setOpen(false);setName("");setClient("");setDescription("");setRepository("");setTargetDate("");setMonthlyBudget("");await load();}catch(e){setError(e instanceof Error?e.message:"Unable to create project.");}finally{setSaving(false);}}
