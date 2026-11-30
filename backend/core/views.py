@@ -13,8 +13,8 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied
 
-from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, BrowserProfile, BudgetPolicy, BudgetReservation, ClientAccount, ClientMembership, ClientSubscription, CampaignRecipient, CRMLead, Department, DevelopmentWorkItem, FinanceLedgerEntry, Invoice, MarketingCampaign, Payment, Project, ServicePlan, SupportTicket, Task, TicketMessage
-from .serializers import AIModelSerializer, AIProviderSerializer, AgentExecutionEventSerializer, AgentExecutionSerializer, AgentSerializer, BrowserProfileSerializer, BudgetPolicySerializer, BudgetReconciliationSerializer, BudgetReservationSerializer, ClientAccountSerializer, ClientMembershipSerializer, ClientTicketCreateSerializer, ClientSubscriptionSerializer, CRMLeadSerializer, FinanceLedgerEntrySerializer, InvoiceSerializer, MarketingCampaignSerializer, CampaignRecipientSerializer, PaymentSerializer, ServicePlanSerializer, SupportTicketSerializer, TicketMessageSerializer, TicketReplySerializer, DepartmentSerializer, DevelopmentWorkItemEventSerializer, DevelopmentWorkItemSerializer, ProjectSerializer, TaskSerializer
+from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, BrowserProfile, BudgetPolicy, BudgetReservation, ClientAccount, ClientMembership, ClientSubscription, CampaignRecipient, CRMLead, Department, DevelopmentWorkItem, FinanceLedgerEntry, Invoice, MarketingCampaign, Payment, Project, ProjectMilestone, ServicePlan, SupportTicket, Task, TicketMessage, TimeEntry
+from .serializers import AIModelSerializer, AIProviderSerializer, AgentExecutionEventSerializer, AgentExecutionSerializer, AgentSerializer, BrowserProfileSerializer, BudgetPolicySerializer, BudgetReconciliationSerializer, BudgetReservationSerializer, ClientAccountSerializer, ClientMembershipSerializer, ClientTicketCreateSerializer, ClientSubscriptionSerializer, CRMLeadSerializer, FinanceLedgerEntrySerializer, InvoiceSerializer, MarketingCampaignSerializer, CampaignRecipientSerializer, PaymentSerializer, ProjectMilestoneSerializer, TimeEntrySerializer, ServicePlanSerializer, SupportTicketSerializer, TicketMessageSerializer, TicketReplySerializer, DepartmentSerializer, DevelopmentWorkItemEventSerializer, DevelopmentWorkItemSerializer, ProjectSerializer, TaskSerializer
 from .audit import record_execution_event
 
 
@@ -238,7 +238,11 @@ class ClientPortalViewSet(viewsets.ViewSet):
             "id": item.id, "name": item.name, "description": item.description,
             "client_account_id": item.client_account_id, "status": item.status, "target_date": item.target_date,
             "updated_at": item.updated_at,
-        } for item in projects])
+            "milestones": [{
+                "id": milestone.id, "title": milestone.title, "status": milestone.status,
+                "due_date": milestone.due_date,
+            } for milestone in item.milestones.all()],
+        } for item in projects.prefetch_related("milestones")])
 
 
     @action(detail=False, methods=["get"])
@@ -401,6 +405,45 @@ class CampaignRecipientViewSet(viewsets.ModelViewSet):
         if campaign_id:
             queryset = queryset.filter(campaign_id=campaign_id)
         return queryset
+
+
+
+class ProjectMilestoneViewSet(viewsets.ModelViewSet):
+    queryset = ProjectMilestone.objects.select_related("project", "owner", "created_by").all()
+    serializer_class = ProjectMilestoneSerializer
+    permission_classes = (AdminWritePermission,)
+    http_method_names = ["get", "post", "patch", "head", "options"]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        project_id = self.request.query_params.get("project")
+        if project_id:
+            queryset = queryset.filter(project_id=project_id)
+        return queryset
+
+    def perform_create(self, serializer):
+        serializer.save(created_by=self.request.user)
+
+
+class TimeEntryViewSet(viewsets.ModelViewSet):
+    queryset = TimeEntry.objects.select_related("task", "task__project", "user").all()
+    serializer_class = TimeEntrySerializer
+    permission_classes = (AdminWritePermission,)
+    http_method_names = ["get", "post", "head", "options"]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        task_id = self.request.query_params.get("task")
+        project_id = self.request.query_params.get("project")
+        if task_id:
+            queryset = queryset.filter(task_id=task_id)
+        if project_id:
+            queryset = queryset.filter(task__project_id=project_id)
+        return queryset
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
+
 
 
 
