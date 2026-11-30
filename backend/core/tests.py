@@ -8,7 +8,7 @@ import os
 from cryptography.fernet import Fernet
 from rest_framework.test import APIClient
 
-from .models import AIModel, AIProvider, Agent, AgentExecution, BudgetPolicy, BudgetReservation, ClientAccount, ClientMembership, ClientSubscription, CRMLead, Department, FinanceLedgerEntry, Invoice, InvoiceLine, MarketingCampaign, CampaignRecipient, Payment, Project, ServicePlan, SupportTicket, Task, TicketMessage
+from .models import AIModel, AIProvider, Agent, AgentExecution, BudgetPolicy, BudgetReservation, ClientAccount, ClientMembership, ClientSubscription, CRMLead, Department, FinanceLedgerEntry, Invoice, InvoiceLine, MarketingCampaign, CampaignRecipient, Payment, Project, ProjectMilestone, ServicePlan, SupportTicket, Task, TicketMessage, TimeEntry
 from .services.key_vault import decrypt_api_key, encrypt_api_key
 
 
