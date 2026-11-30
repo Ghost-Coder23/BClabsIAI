@@ -204,16 +204,12 @@ def execute_browser_agent_task(celery_task, execution):
                 or execution.agent.autonomy_level == execution.agent.AutonomyLevel.APPROVAL_REQUIRED
             ) and not plan.get("workflow_approved")
             if requires_approval and not execution.approved_by_id:
-                return _await_action_approval(execution, plan, action, "This action may change application state.")
+                return _await_action_approval(execution, plan, action, "Approval grants permission for state-changing actions in this workflow.")
 
             if action["tool"] != "browser.navigate" and not plan.get("current_url"):
                 raise BrowserToolError("The AI proposed an action before opening a verified page. Supply the exact HTTPS ERP URL.")
 
-            one_action_plan = {
-                "goal": plan["goal"],
-                "actions": [action],
-                "requires_approval": action["tool"] in {"browser.click", "browser.fill", "browser.select", "browser.press"},
-            }
+
             plan["in_progress_action"] = {"tool": action["tool"], "step": plan.get("action_count", 0) + 1, "started_at": timezone.now().isoformat()}
             execution.tool_plan = plan
             execution.approved_by = None
