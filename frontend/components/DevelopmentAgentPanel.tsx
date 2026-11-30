@@ -16,6 +16,7 @@ type WorkItem = {
   ci_status: "not_started" | "pending" | "success" | "failure" | "unavailable";
   ci_run_url: string;
   ci_summary: string;
+  ci_checked_at: string | null;
   task_description: string;
   status: "queued" | "generating" | "proposed" | "approved" | "applying" | "applied" | "rejected" | "stale" | "failed";
   base_commit_sha: string;
@@ -73,6 +74,8 @@ export function DevelopmentAgentPanel({ projectId }: { projectId: number }) {
       ["queued", "generating", "approved", "applying"].includes(item.status)
       || (item.status === "applied" && ["not_started", "pending"].includes(item.ci_status))
       || (item.ci_status === "failure" && item.repair_attempt < 2
+          && !!item.ci_checked_at
+          && Date.now() - new Date(item.ci_checked_at).getTime() < 120000
           && !items.some((child) =>
             child.parent_work_item === (item.parent_work_item ?? item.id)
             && child.repair_attempt > item.repair_attempt
