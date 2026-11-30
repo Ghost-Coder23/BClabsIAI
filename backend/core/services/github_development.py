@@ -18,7 +18,13 @@ MAX_FILE_BYTES = 40000
 MAX_TOTAL_BYTES = 150000
 ALLOWED_SUFFIXES = {".py", ".ts", ".tsx", ".js", ".jsx", ".css", ".scss", ".html", ".json", ".yml", ".yaml", ".md", ".toml", ".ini", ".cfg", ".sql", ".xml"}
 BLOCKED_PARTS = {"node_modules", "vendor", "dist", "build", ".next", "__pycache__", ".git", ".venv", "venv", "coverage", "staticfiles"}
-BLOCKED_FILENAMES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "pipfile.lock", "uv.lock", "composer.lock"}
+BLOCKED_FILENAMES = {
+    "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "pipfile.lock",
+    "uv.lock", "composer.lock", "docker-compose.yml", "docker-compose.yaml",
+    "compose.yml", "compose.yaml", "nginx.conf", "procfile", "vercel.json",
+    "netlify.toml", "serverless.yml", "serverless.yaml", "fly.toml", "render.yaml",
+    "railway.json",
+}
 ALLOWED_FILENAMES = {"requirements.txt", "constraints.txt"}
 BLOCKED_PREFIXES = (".github/workflows/", "deploy/", "infra/", "terraform/")
 
@@ -69,6 +75,7 @@ def _blocked(path):
         not normalized
         or _is_sensitive_repository_path(normalized)
         or filename in BLOCKED_FILENAMES
+        or lowered.endswith(("config/settings.py", "settings/production.py"))
         or any(part in BLOCKED_PARTS for part in parts)
         or any(lowered.startswith(prefix) for prefix in BLOCKED_PREFIXES)
         or (suffix not in ALLOWED_SUFFIXES and filename not in ALLOWED_FILENAMES)
