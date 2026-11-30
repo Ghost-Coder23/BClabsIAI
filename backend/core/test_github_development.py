@@ -348,3 +348,98 @@ class DevelopmentCITaskTests(TestCase):
 
         self.assertFalse(DevelopmentWorkItem.objects.filter(parent_work_item=self.item).exists())
         mocked_generate.assert_not_called()
+
+
+class DevelopmentWorkerTaskTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="worker-chairman", password="test-only", is_staff=True,
+        )
+        self.project = Project.objects.create(
+            name="Worker test project", slug="worker-test-project",
+            repository_url="https://github.com/example/repo", created_by=self.user,
+        )
+        self.item = DevelopmentWorkItem.objects.create(
+            project=self.project,
+            requested_by=self.user,
+            task_description="Improve the project workspace",
+            requested_paths=["frontend/app/page.tsx"],
+        )
+
+    @patch("core.services.github_development.generate_proposal")
+    def test_generation_worker_stores_proposal_and_audit_event(self, mocked_generate):
+        def finish_proposal(item):
+            item.status = DevelopmentWorkItem.Status.PROPOSED
+            item.summary = "Project workspace improved"
+            item.save(update_fields=["status", "summary", "updated_at"])
+            return item
+
+        mocked_generate.side_effect = finish_proposal
+        from .tasks import generate_development_proposal
+
+        result = generate_development_proposal.run(self.item.pk)
+        self.item.refresh_from_db()
+        self.assertEqual(result, DevelopmentWorkItem.Status.PROPOSED)
+        self.assertEqual(self.item.status, DevelopmentWorkItem.Status.PROPOSED)
+        self.assertTrue(self.item.events.filter(event_type="proposed").exists())
+
+    @patch("core.services.github_development.generate_proposal", side_effect=Exception("AI provider unavailable"))
+    def test_generation_worker_records_failure(self, mocked_generate):
+        from .tasks import generate_development_proposal
+
+        result = generate_development_proposal.run(self.item.pk)
+        self.item.refresh_from_db()
+        self.assertEqual(result, DevelopmentWorkItem.Status.FAILED)
+        self.assertIn("AI provider unavailable", self.item.error_message)
+        self.assertTrue(self.item.events.filter(event_type="failed").exists())
+
+    @patch("core.tasks.monitor_development_ci.delay")
+    @patch("core.services.github_development.apply_approved_proposal")
+    def test_commit_worker_starts_ci_monitor_after_success(self, mocked_apply, mocked_monitor):
+        self.item.status = DevelopmentWorkItem.Status.APPROVED
+        self.item.base_commit_sha = "base123"
+        self.item.patch_files = [{"path": "frontend/app/page.tsx", "proposed_content": "updated"}]
+        self.item.save(update_fields=["status", "base_commit_sha", "patch_files"])
+
+        def apply(item):
+            item.status = DevelopmentWorkItem.Status.APPLIED
+            item.commit_sha = "commit123"
+            item.save(update_fields=["status", "commit_sha", "updated_at"])
+            return item
+
+        mocked_apply.side_effect = apply
+        from .tasks import apply_development_proposal
+
+        result = apply_development_proposal.run(self.item.pk)
+        self.item.refresh_from_db()
+        self.assertEqual(result, DevelopmentWorkItem.Status.APPLIED)
+        mocked_monitor.assert_called_once_with(self.item.pk)
+        self.assertTrue(self.item.events.filter(event_type="applied").exists())
+
+    @patch("core.tasks.generate_development_proposal.delay")
+    def test_recovery_requeues_analysis_but_never_replays_interrupted_commit(self, mocked_generate):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .tasks import recover_stale_development_work_items
+
+        applying = DevelopmentWorkItem.objects.create(
+            project=self.project, requested_by=self.user,
+            task_description="Commit approved change",
+            status=DevelopmentWorkItem.Status.APPLYING,
+        )
+        stale_time = timezone.now() - timedelta(hours=1)
+        DevelopmentWorkItem.objects.filter(pk=self.item.pk).update(
+            status=DevelopmentWorkItem.Status.GENERATING, updated_at=stale_time,
+        )
+        DevelopmentWorkItem.objects.filter(pk=applying.pk).update(updated_at=stale_time)
+
+        result = recover_stale_development_work_items.run()
+        self.item.refresh_from_db()
+        applying.refresh_from_db()
+
+        self.assertEqual(self.item.status, DevelopmentWorkItem.Status.QUEUED)
+        self.assertEqual(applying.status, DevelopmentWorkItem.Status.FAILED)
+        self.assertIn("Do not retry automatically", applying.error_message)
+        self.assertEqual(result["requeued_analysis"], 1)
+        self.assertEqual(result["manual_apply_inspections"], 1)
+        mocked_generate.assert_called_once_with(self.item.pk)
