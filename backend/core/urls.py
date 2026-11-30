@@ -11,6 +11,11 @@ from .views import (
     ClientAccountViewSet,
     ClientMembershipViewSet,
     ClientPortalViewSet,
+    ClientSubscriptionViewSet,
+    FinanceLedgerEntryViewSet,
+    InvoiceViewSet,
+    PaymentViewSet,
+    ServicePlanViewSet,
     CRMLeadViewSet,
     BudgetReservationViewSet,
     DepartmentViewSet,
@@ -33,6 +38,11 @@ router.register("client-memberships", ClientMembershipViewSet, basename="client-
 router.register("crm/leads", CRMLeadViewSet, basename="crm-lead")
 router.register("support/tickets", SupportTicketViewSet, basename="support-ticket")
 router.register("portal", ClientPortalViewSet, basename="client-portal")
+router.register("service-plans", ServicePlanViewSet, basename="service-plan")
+router.register("subscriptions", ClientSubscriptionViewSet, basename="client-subscription")
+router.register("invoices", InvoiceViewSet, basename="invoice")
+router.register("payments", PaymentViewSet, basename="payment")
+router.register("finance/ledger", FinanceLedgerEntryViewSet, basename="finance-ledger")
 router.register("browser-profiles", BrowserProfileViewSet, basename="browser-profile")
 router.register("budget/reservations", BudgetReservationViewSet, basename="budget-reservation")
 router.register("tasks", TaskViewSet, basename="task")
