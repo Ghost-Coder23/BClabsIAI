@@ -19,6 +19,21 @@ def execute_agent_task(self, execution_id):
         if execution.status != AgentExecution.Status.QUEUED:
             return execution.status
 
+        from .services.budget_controls import BudgetLimitExceeded, reserve_execution_budget
+        try:
+            reserve_execution_budget(execution)
+        except BudgetLimitExceeded as exc:
+            execution.status = AgentExecution.Status.FAILED
+            execution.error_message = str(exc)
+            execution.finished_at = timezone.now()
+            execution.save(update_fields=["status", "error_message", "finished_at", "updated_at"])
+            record_execution_event(
+                execution, AgentExecutionEvent.EventType.FAILED,
+                "Execution blocked by company or project AI budget controls.",
+                details={"reason": str(exc)},
+            )
+            return execution.status
+
         execution.status = AgentExecution.Status.RUNNING
         execution.started_at = execution.started_at or timezone.now()
         execution.attempts += 1
@@ -31,7 +46,11 @@ def execute_agent_task(self, execution_id):
 
     if execution.execution_mode == AgentExecution.ExecutionMode.BROWSER:
         from .browser_agent import execute_browser_agent_task
-        return execute_browser_agent_task(self, execution)
+        from .services.budget_controls import settle_execution_budget
+        result = execute_browser_agent_task(self, execution)
+        execution.refresh_from_db()
+        settle_execution_budget(execution, succeeded=execution.status == AgentExecution.Status.SUCCEEDED)
+        return result
 
     system_prompt = (
         f"You are {execution.agent.name}, the {execution.agent.role} in the "
@@ -69,6 +88,8 @@ def execute_agent_task(self, execution_id):
         execution.status = AgentExecution.Status.SUCCEEDED
         execution.finished_at = timezone.now()
         execution.save(update_fields=["output_text", "model", "provider", "routing_reason", "prompt_tokens", "completion_tokens", "total_tokens", "usage_reported", "estimated_cost_usd", "latency_ms", "status", "finished_at", "updated_at"])
+        from .services.budget_controls import settle_execution_budget
+        settle_execution_budget(execution, succeeded=True)
         record_execution_event(
             execution, AgentExecutionEvent.EventType.SUCCEEDED, "Execution completed successfully.",
             details={"provider": provider_name, "model": model, "attempt": execution.attempts,
@@ -100,6 +121,8 @@ def execute_agent_task(self, execution_id):
         execution.status = AgentExecution.Status.FAILED
         execution.finished_at = timezone.now()
         execution.save(update_fields=["error_message", "status", "finished_at", "updated_at"])
+        from .services.budget_controls import settle_execution_budget
+        settle_execution_budget(execution, succeeded=False)
         record_execution_event(
             execution, AgentExecutionEvent.EventType.FAILED, "Execution failed.",
             details={"attempt": execution.attempts, "error": str(exc)[:500]},
