@@ -228,7 +228,7 @@ class ProjectMilestone(models.Model):
 
 
 class TimeEntry(models.Model):
-    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="time_entries")
+    task = models.ForeignKey("Task", on_delete=models.CASCADE, related_name="time_entries")
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="time_entries")
     entry_date = models.DateField()
     hours = models.DecimalField(max_digits=6, decimal_places=2)
