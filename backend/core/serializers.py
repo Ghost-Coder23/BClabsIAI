@@ -202,6 +202,23 @@ class InvoiceSerializer(serializers.ModelSerializer):
         invoice.save(update_fields=["subtotal", "total_amount", "updated_at"])
         return invoice
 
+    def update(self, instance, validated_data):
+        lines = validated_data.pop("lines", None)
+        if instance.status != Invoice.Status.DRAFT and (lines is not None or "tax_amount" in validated_data):
+            raise serializers.ValidationError("Issued invoices cannot have their line items or tax changed.")
+        for field, value in validated_data.items():
+            setattr(instance, field, value)
+        if lines is not None:
+            instance.lines.all().delete()
+            subtotal = Decimal("0")
+            for line in lines:
+                row = InvoiceLine.objects.create(invoice=instance, **line)
+                subtotal += row.line_total
+            instance.subtotal = subtotal
+        instance.total_amount = instance.subtotal + (instance.tax_amount or 0)
+        instance.save()
+        return instance
+
 
 class PaymentSerializer(serializers.ModelSerializer):
     invoice_number = serializers.CharField(source="invoice.number", read_only=True)
