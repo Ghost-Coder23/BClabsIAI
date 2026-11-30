@@ -433,7 +433,8 @@ class DevelopmentWorkerTaskTests(TestCase):
         )
         DevelopmentWorkItem.objects.filter(pk=applying.pk).update(updated_at=stale_time)
 
-        result = recover_stale_development_work_items.run()
+        with self.captureOnCommitCallbacks(execute=True):
+            result = recover_stale_development_work_items.run()
         self.item.refresh_from_db()
         applying.refresh_from_db()
 
