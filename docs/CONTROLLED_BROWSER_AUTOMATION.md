@@ -103,9 +103,10 @@ This is the first controlled vertical slice, not a production-ready autonomous E
 - The tool registry supports a small set of semantic actions. Complex widgets, file upload/download, multi-tab workflows and application-specific ERP APIs are not implemented.
 - A website may change its layout and cause a locator to fail. The adaptive loop observes after each action and can choose a different next step, but it still stops on a failed locator rather than attempting unsafe blind retries.
 - The browser context is reopened for each adaptive action using the encrypted project profile. Cookies and local storage are persisted, but in-memory JavaScript state, open tabs and transient page state are not preserved between actions.
+- Ambiguous click/fill/select targets must match exactly one element; otherwise the action fails safely.
 - The AI may still misunderstand a page or make a poor next-step choice. Treat its observation as assistance, not proof of business correctness; review each state-changing action.
 - The system has not yet been tested against a live ERP instance. Use a sandbox/test company and test records first.
-- A crash after an external action but before the result is saved can cause that action to be repeated during recovery. Do not use this first version for irreversible production operations.
+- Before each action, the worker records an in-progress marker and consumes any approval. If a worker is interrupted before the result is persisted, automatic replay is blocked and the execution fails with an instruction to inspect the ERP manually. This avoids blind duplicate clicks, but cannot determine whether the external action took effect; human reconciliation is still required.
 
 ## Next implementation steps
 
