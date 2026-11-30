@@ -1,0 +1,182 @@
+import json
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.test import SimpleTestCase, TestCase
+
+from core.models import DevelopmentWorkItem, Project
+from core.services.github_development import (
+    DevelopmentAgentError,
+    _blocked,
+    _parse_model_json,
+    apply_approved_proposal,
+    generate_proposal,
+)
+
+
+class DevelopmentPathSafetyTests(SimpleTestCase):
+    def test_blocks_secret_and_infrastructure_paths(self):
+        for path in (".env", "config/private.pem", ".github/workflows/release.yml", "deploy/prod.py", "node_modules/pkg/index.js"):
+            with self.subTest(path=path):
+                self.assertTrue(_blocked(path))
+
+    def test_allows_application_source_paths(self):
+        self.assertFalse(_blocked("backend/core/views.py"))
+        self.assertFalse(_blocked("frontend/app/page.tsx"))
+
+    def test_rejects_invalid_model_json(self):
+        with self.assertRaises(DevelopmentAgentError):
+            _parse_model_json("not json")
+
+
+class DevelopmentProposalTests(SimpleTestCase):
+    def setUp(self):
+        self.project = Project(
+            id=5, name="Example", slug="example",
+            repository_url="https://github.com/example/repo", created_by_id=1,
+        )
+        self.item = DevelopmentWorkItem(
+            id=9, project=self.project,
+            task_description="Fix the project dashboard loading state",
+            requested_paths=["frontend/app/page.tsx"],
+            status=DevelopmentWorkItem.Status.QUEUED,
+        )
+
+    @patch("core.services.github_development._snapshot")
+    @patch("core.services.ai_provider.generate_agent_response")
+    def test_generates_reviewable_diff_for_allowed_file(self, mocked_ai, mocked_snapshot):
+        original = 'export default function Page() { return <div>Old</div>; }' + "\n"
+        proposed = 'export default function Page() { return <div>New</div>; }' + "\n"
+        mocked_snapshot.return_value = (
+            "example", "repo", "/repos/example/repo", "base123", "tree123",
+            [{"path": "frontend/app/page.tsx", "sha": "blob123", "content": original}],
+        )
+        mocked_ai.return_value = (
+            json.dumps({
+                "summary": "Improve dashboard loading state",
+                "rationale": "Show updated content.",
+                "changes": [{"path": "frontend/app/page.tsx", "content": proposed}],
+            }),
+            "test-model", "test-provider", {},
+        )
+
+        result = generate_proposal(self.item)
+
+        self.assertEqual(result.status, DevelopmentWorkItem.Status.PROPOSED)
+        self.assertEqual(result.base_commit_sha, "base123")
+        self.assertEqual(result.patch_files[0]["original_sha"], "blob123")
+        self.assertIn("-export default", result.diff_text)
+        self.assertIn("+export default", result.diff_text)
+
+    @patch("core.services.github_development._snapshot")
+    @patch("core.services.ai_provider.generate_agent_response")
+    def test_rejects_ai_change_outside_supplied_paths(self, mocked_ai, mocked_snapshot):
+        mocked_snapshot.return_value = (
+            "example", "repo", "/repos/example/repo", "base123", "tree123",
+            [{"path": "frontend/app/page.tsx", "sha": "blob123", "content": "const x = 1;" + "\n"}],
+        )
+        mocked_ai.return_value = (
+            json.dumps({
+                "summary": "Unsafe",
+                "rationale": "Test",
+                "changes": [{"path": "backend/config/settings.py", "content": "SECRET = 'x'"}],
+            }),
+            "test-model", "test-provider", {},
+        )
+
+        with self.assertRaises(DevelopmentAgentError):
+            generate_proposal(self.item)
+
+
+class DevelopmentApplyTests(SimpleTestCase):
+    @patch("core.services.github_development._github")
+    def test_refuses_to_apply_when_main_has_moved(self, mocked_github):
+        item = DevelopmentWorkItem(
+            id=1,
+            project=Project(
+                id=5, name="Example", slug="example",
+                repository_url="https://github.com/example/repo", created_by_id=1,
+            ),
+            task_description="Change the dashboard title",
+            base_commit_sha="reviewed-sha",
+            status=DevelopmentWorkItem.Status.APPROVED,
+            patch_files=[{"path": "frontend/app/page.tsx", "proposed_content": "new"}],
+        )
+        mocked_github.return_value = {"object": {"sha": "newer-sha"}}
+
+        result = apply_approved_proposal(item)
+
+        self.assertEqual(result.status, DevelopmentWorkItem.Status.STALE)
+        self.assertIn("changed after review", result.error_message)
+        self.assertEqual(mocked_github.call_count, 1)
+
+    def test_refuses_unapproved_proposal(self):
+        item = DevelopmentWorkItem(status=DevelopmentWorkItem.Status.PROPOSED)
+        with self.assertRaises(DevelopmentAgentError):
+            apply_approved_proposal(item)
+
+
+class DevelopmentWorkItemAPITests(TestCase):
+    def setUp(self):
+        from rest_framework.test import APIClient
+        self.client = APIClient()
+        self.user = get_user_model().objects.create_user(
+            username="chairman", password="not-used-here", is_staff=True,
+        )
+        self.project = Project.objects.create(
+            name="Development test project",
+            slug="development-test-project",
+            repository_url="https://github.com/example/repo",
+            created_by=self.user,
+        )
+        self.client.force_authenticate(user=self.user)
+
+    @patch("core.tasks.generate_development_proposal.delay")
+    def test_staff_can_submit_a_development_request(self, mocked_delay):
+        response = self.client.post("/api/development-work-items/", {
+            "project": self.project.pk,
+            "task_description": "Add a project workspace summary card",
+            "requested_paths": ["frontend/app/page.tsx"],
+        }, format="json")
+
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.data["status"], DevelopmentWorkItem.Status.QUEUED)
+        mocked_delay.assert_called_once_with(response.data["id"])
+
+    def test_non_staff_cannot_submit_development_requests(self):
+        member = get_user_model().objects.create_user(username="member", password="not-used")
+        self.client.force_authenticate(user=member)
+        response = self.client.post("/api/development-work-items/", {
+            "project": self.project.pk,
+            "task_description": "Add a project workspace summary card",
+        }, format="json")
+        self.assertEqual(response.status_code, 403)
+
+    @patch("core.tasks.apply_development_proposal.delay")
+    def test_only_proposed_item_can_be_approved(self, mocked_delay):
+        item = DevelopmentWorkItem.objects.create(
+            project=self.project, requested_by=self.user,
+            task_description="Add a project workspace summary card",
+            status=DevelopmentWorkItem.Status.PROPOSED,
+            base_commit_sha="reviewed-sha",
+            patch_files=[{"path": "frontend/app/page.tsx", "proposed_content": "updated"}],
+        )
+        response = self.client.post("/api/development-work-items/%s/approve/" % item.pk, {}, format="json")
+        self.assertEqual(response.status_code, 202)
+        item.refresh_from_db()
+        self.assertEqual(item.status, DevelopmentWorkItem.Status.APPROVED)
+        self.assertEqual(item.approved_by, self.user)
+        mocked_delay.assert_called_once_with(item.pk)
+
+    @patch("core.tasks.apply_development_proposal.delay")
+    def test_approved_item_is_queued_only_once(self, mocked_delay):
+        item = DevelopmentWorkItem.objects.create(
+            project=self.project, requested_by=self.user,
+            task_description="Add a project workspace summary card",
+            status=DevelopmentWorkItem.Status.APPROVED,
+            base_commit_sha="reviewed-sha",
+            patch_files=[{"path": "frontend/app/page.tsx", "proposed_content": "updated"}],
+        )
+        response = self.client.post("/api/development-work-items/%s/approve/" % item.pk, {}, format="json")
+        self.assertEqual(response.status_code, 400)
+        mocked_delay.assert_not_called()
