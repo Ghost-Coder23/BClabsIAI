@@ -258,6 +258,8 @@ class AgentExecutionViewSet(viewsets.ModelViewSet):
         execution = self.get_object()
         if execution.status != AgentExecution.Status.AWAITING_APPROVAL:
             return Response({"detail": "This execution is not waiting for approval."}, status=400)
+        from .services.budget_controls import settle_execution_budget
+        settle_execution_budget(execution, succeeded=False)
         execution.status = AgentExecution.Status.CANCELLED
         execution.error_message = "Rejected by Chairman."
         execution.finished_at = timezone.now()
