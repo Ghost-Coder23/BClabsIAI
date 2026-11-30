@@ -8,11 +8,12 @@ from django.db.models import Count, Sum, Avg
 from django.utils import timezone
 from django.http import JsonResponse
 from rest_framework import permissions, viewsets
-from rest_framework.decorators import action, api_view, permission_classes
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, BrowserProfile, Department, DevelopmentWorkItem, Project, Task
-from .serializers import AIModelSerializer, AIProviderSerializer, AgentExecutionEventSerializer, AgentExecutionSerializer, AgentSerializer, BrowserProfileSerializer, DepartmentSerializer, DevelopmentWorkItemEventSerializer, DevelopmentWorkItemSerializer, ProjectSerializer, TaskSerializer
+from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, BrowserProfile, BudgetPolicy, Department, DevelopmentWorkItem, Project, Task
+from .serializers import AIModelSerializer, AIProviderSerializer, AgentExecutionEventSerializer, AgentExecutionSerializer, AgentSerializer, BrowserProfileSerializer, BudgetPolicySerializer, DepartmentSerializer, DevelopmentWorkItemEventSerializer, DevelopmentWorkItemSerializer, ProjectSerializer, TaskSerializer
 from .audit import record_execution_event
 
 
@@ -32,6 +33,26 @@ def health(request):
 
 class AdminWritePermission(permissions.IsAdminUser):
     """Only trusted staff users can configure internal operations."""
+
+
+@api_view(["GET", "PATCH"])
+@permission_classes([AdminWritePermission])
+def budget_policy(request):
+    from .services.budget_controls import budget_snapshot
+
+    policy = BudgetPolicy.current()
+    if request.method == "GET":
+        return Response({
+            "policy": BudgetPolicySerializer(policy).data,
+            "usage": budget_snapshot(),
+        })
+    serializer = BudgetPolicySerializer(policy, data=request.data, partial=True)
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return Response({
+        "policy": BudgetPolicySerializer(serializer.instance).data,
+        "usage": budget_snapshot(),
+    })
 
 
 class DepartmentViewSet(viewsets.ModelViewSet):
