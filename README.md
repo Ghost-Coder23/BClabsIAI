@@ -76,3 +76,8 @@ BC Labs AI includes Chairman-managed company monthly spending limits, per-execut
 ### CRM, client accounts and support
 
 The internal Sales CRM tracks leads and converts Won opportunities into client accounts. Staff can create client memberships, link delivery projects to client organizations, and manage support tickets. Registered client users authenticate separately and receive a tenant-scoped portal for their own projects and support conversations; internal ticket notes and staff APIs are not exposed. See docs/CLIENT_OPERATIONS.md for onboarding and current limitations.
+
+
+### Finance and subscriptions
+
+Staff can define service plans, manage client subscriptions with configurable grace periods, issue invoices, record and confirm payments, and track an income/expense ledger. Confirmed payments are posted atomically to the ledger; suspended clients retain billing access while project and support access is paused. Payment gateway integration, automated recurring collections, invoice PDFs and full double-entry accounting remain future work. See docs/BILLING_FINANCE.md.
