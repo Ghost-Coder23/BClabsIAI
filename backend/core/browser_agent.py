@@ -204,6 +204,12 @@ def execute_browser_agent_task(celery_task, execution):
                 or execution.agent.autonomy_level == execution.agent.AutonomyLevel.APPROVAL_REQUIRED
             ) and not plan.get("workflow_approved")
             if requires_approval and not execution.approved_by_id:
+                if session is not None:
+                    session.close()
+                    close_error = getattr(session, "close_error", None)
+                    session = None
+                    if close_error:
+                        raise BrowserToolError(close_error)
                 return _await_action_approval(execution, plan, action, "Approval grants permission for state-changing actions in this workflow.")
 
             if action["tool"] != "browser.navigate" and not plan.get("current_url"):
