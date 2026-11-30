@@ -3,13 +3,13 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiRequest, signOut } from "@/lib/api";
-import { Activity, ArrowUpRight, Bot, BriefcaseBusiness, CircleAlert, Command, Cpu, LayoutDashboard, MonitorPlay, Network, Settings2, ShieldCheck, Sparkles, Workflow, Handshake, Headset, Users } from "lucide-react";
+import { Activity, ArrowUpRight, Bot, BriefcaseBusiness, CircleAlert, Command, Cpu, LayoutDashboard, MonitorPlay, Network, Settings2, ShieldCheck, Sparkles, Workflow, Handshake, Headset, Users, Wallet } from "lucide-react";
 
 type Health = { status: string; service: string; database: string; timestamp: string };
 type Summary = { departments: number; agents: number; active_agents: number; paused_agents: number; draft_agents: number; projects: number; active_projects: number; open_tasks: number; tasks_in_progress: number; pending_approvals: number };
 const navigation = [
   { label: "Overview", icon: LayoutDashboard, active: true, href: "/" },
-  { label: "Sales CRM", icon: Handshake, href: "/sales" }, { label: "Client Support", icon: Headset, href: "/support" }, { label: "Clients", icon: Users, href: "/clients" },
+  { label: "Sales CRM", icon: Handshake, href: "/sales" }, { label: "Client Support", icon: Headset, href: "/support" }, { label: "Clients", icon: Users, href: "/clients" }, { label: "Finance", icon: Wallet, href: "/finance" },
   { label: "AI Workforce", icon: Bot, href: "/agents" }, { label: "Projects", icon: BriefcaseBusiness, href: "/projects" },
   { label: "Task Centre", icon: Workflow, href: "/projects" }, { label: "Browser Operator", icon: MonitorPlay, href: "/browser" }, { label: "Approvals", icon: ShieldCheck, href: "/approvals" },
   { label: "AI Models", icon: Cpu, href: "/models" }, { label: "AI Usage", icon: Activity, href: "/usage" }, { label: "Integrations", icon: Network, href: "#" }, { label: "Settings", icon: Settings2, href: "#" },
