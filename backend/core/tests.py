@@ -724,3 +724,53 @@ class AIBudgetControlTests(TestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 400)
+
+
+    def test_paid_model_call_is_preflighted_against_execution_reserve(self):
+        from types import SimpleNamespace
+        from .services.budget_controls import BudgetLimitExceeded, authorize_model_request, reserve_execution_budget
+
+        execution = self.make_execution("Priced model task")
+        reserve_execution_budget(execution)
+        model = SimpleNamespace(
+            pricing_status="paid",
+            input_cost_per_million=Decimal("1"),
+            output_cost_per_million=Decimal("10"),
+        )
+        self.assertEqual(authorize_model_request(execution, model, "system " * 30, "prompt " * 30), 1000)
+        expensive = SimpleNamespace(
+            pricing_status="paid",
+            input_cost_per_million=Decimal("1"),
+            output_cost_per_million=Decimal("1000"),
+        )
+        with self.assertRaises(BudgetLimitExceeded):
+            authorize_model_request(execution, expensive, "system " * 30, "prompt " * 30)
+
+    def test_unknown_pricing_is_blocked_by_default(self):
+        from types import SimpleNamespace
+        from .services.budget_controls import BudgetLimitExceeded, authorize_model_request, reserve_execution_budget
+
+        execution = self.make_execution("Unpriced model task")
+        reserve_execution_budget(execution)
+        model = SimpleNamespace(
+            pricing_status="unknown",
+            input_cost_per_million=Decimal("0"),
+            output_cost_per_million=Decimal("0"),
+        )
+        with self.assertRaises(BudgetLimitExceeded):
+            authorize_model_request(execution, model, "system", "prompt")
+
+    def test_free_model_is_allowed_with_zero_estimated_cost(self):
+        from types import SimpleNamespace
+        from .services.budget_controls import authorize_model_request, reserve_execution_budget
+
+        execution = self.make_execution("Free model task")
+        reserve_execution_budget(execution)
+        model = SimpleNamespace(
+            pricing_status="free",
+            input_cost_per_million=Decimal("0"),
+            output_cost_per_million=Decimal("0"),
+        )
+        self.assertEqual(authorize_model_request(execution, model, "system", "prompt"), 1000)
+        reservation = BudgetReservation.objects.get(execution=execution)
+        self.assertEqual(reservation.estimated_usage_usd, Decimal("0"))
