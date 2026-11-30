@@ -1,6 +1,6 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
@@ -142,13 +142,13 @@ class BrowserExecutionFlowTests(TestCase):
             ('{"done":true,"message":"The page confirms the workflow step is complete."}',
              "test-model", "Test Provider", usage),
         ]
-        first_session = Mock()
+        first_session = MagicMock()
         first_session.execute.return_value = {
             "step": 1, "tool": "browser.navigate", "status": "completed",
             "current_url": "https://erp.example.com/web", "page_title": "ERP",
             "observation": "Purchasing dashboard. New button.",
         }
-        second_session = Mock()
+        second_session = MagicMock()
         second_session.execute.return_value = {
             "step": 2, "tool": "browser.click", "status": "completed",
             "current_url": "https://erp.example.com/web", "page_title": "ERP",
@@ -226,7 +226,7 @@ class BrowserExecutionFlowTests(TestCase):
             ('{"done":true,"message":"Purchasing dashboard was inspected."}',
              "test-model", "Test Provider", usage),
         ]
-        browser_session = Mock()
+        browser_session = MagicMock()
         browser_session.execute.return_value = {
             "step": 1, "tool": "browser.navigate", "status": "completed",
             "current_url": "https://erp.example.com/web", "observation": "Purchasing"
