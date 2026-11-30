@@ -60,7 +60,8 @@ class DevelopmentProposalTests(SimpleTestCase):
             "test-model", "test-provider", {},
         )
 
-        result = generate_proposal(self.item)
+        with patch.object(self.item, "save"):
+            result = generate_proposal(self.item)
 
         self.assertEqual(result.status, DevelopmentWorkItem.Status.PROPOSED)
         self.assertEqual(result.base_commit_sha, "base123")
@@ -84,8 +85,9 @@ class DevelopmentProposalTests(SimpleTestCase):
             "test-model", "test-provider", {},
         )
 
-        with self.assertRaises(DevelopmentAgentError):
-            generate_proposal(self.item)
+        with patch.object(self.item, "save"):
+            with self.assertRaises(DevelopmentAgentError):
+                generate_proposal(self.item)
 
 
 class DevelopmentApplyTests(SimpleTestCase):
@@ -104,7 +106,8 @@ class DevelopmentApplyTests(SimpleTestCase):
         )
         mocked_github.return_value = {"object": {"sha": "newer-sha"}}
 
-        result = apply_approved_proposal(item)
+        with patch.object(item, "save"):
+            result = apply_approved_proposal(item)
 
         self.assertEqual(result.status, DevelopmentWorkItem.Status.STALE)
         self.assertIn("changed after review", result.error_message)
