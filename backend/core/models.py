@@ -98,6 +98,26 @@ class Project(models.Model):
         return self.name
 
 
+class BrowserProfile(models.Model):
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="browser_profiles")
+    name = models.CharField(max_length=120)
+    base_url = models.URLField(max_length=500)
+    storage_state_encrypted = models.TextField(blank=True)
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_browser_profiles")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("project__name", "name")
+        constraints = [
+            models.UniqueConstraint(fields=("project", "name"), name="unique_project_browser_profile"),
+        ]
+
+    def __str__(self):
+        return f"{self.project.name}: {self.name}"
+
+
 class Task(models.Model):
     class Status(models.TextChoices):
         BACKLOG = "backlog", "Backlog"
