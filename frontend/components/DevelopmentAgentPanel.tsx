@@ -11,6 +11,7 @@ type WorkItem = {
   project: number;
   repository_url: string;
   repair_attempt: number;
+  parent_work_item: number | null;
   ci_status: "not_started" | "pending" | "success" | "failure" | "unavailable";
   ci_run_url: string;
   ci_summary: string;
@@ -67,7 +68,12 @@ export function DevelopmentAgentPanel({ projectId }: { projectId: number }) {
   useEffect(() => { void load(); }, [load]);
 
   useEffect(() => {
-    const hasPending = items.some((item) => ["queued", "generating", "approved", "applying"].includes(item.status));
+    const hasPending = items.some((item) =>
+      ["queued", "generating", "approved", "applying"].includes(item.status)
+      || (item.status === "applied" && ["not_started", "pending"].includes(item.ci_status))
+      || (item.ci_status === "failure" && item.repair_attempt < 2
+          && !items.some((child) => child.parent_work_item === item.id))
+    );
     if (!hasPending) return;
     const timer = window.setInterval(() => { void load(); }, 7000);
     return () => window.clearInterval(timer);
