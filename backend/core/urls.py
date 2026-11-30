@@ -1,6 +1,20 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
-from .views import AIModelViewSet, AIProviderViewSet, AgentExecutionViewSet, AgentViewSet, BrowserProfileViewSet, DepartmentViewSet, ProjectViewSet, TaskViewSet, command_summary, health, usage_summary
+
+from .github_views import GitHubRepositoryInspectionView
+from .views import (
+    AIModelViewSet,
+    AIProviderViewSet,
+    AgentExecutionViewSet,
+    AgentViewSet,
+    BrowserProfileViewSet,
+    DepartmentViewSet,
+    ProjectViewSet,
+    TaskViewSet,
+    command_summary,
+    health,
+    usage_summary,
+)
 
 router = DefaultRouter()
 router.register("departments", DepartmentViewSet, basename="department")
@@ -16,5 +30,6 @@ urlpatterns = [
     path("health/", health, name="api-health"),
     path("command-summary/", command_summary, name="command-summary"),
     path("usage/summary/", usage_summary, name="usage-summary"),
+    path("github/repository/", GitHubRepositoryInspectionView.as_view(), name="github-repository-inspection"),
     path("", include(router.urls)),
 ]
