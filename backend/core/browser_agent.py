@@ -65,13 +65,16 @@ def _ask_for_next_action(execution, allowed_tools, plan, observation):
     if not isinstance(payload, dict):
         raise BrowserToolError("The AI next-action response must be a JSON object.")
     if payload.get("done") is True:
-        return None, str(payload.get("message") or "The browser operator stopped without another action.")[:500], model, provider_name, usage
+        outcome = payload.get("outcome", "completed")
+        if outcome not in {"completed", "needs_input"}:
+            raise BrowserToolError("The AI returned an unsupported browser completion outcome.")
+        return None, str(payload.get("message") or "The browser operator stopped without another action.")[:500], model, provider_name, usage, outcome
     action = payload.get("action")
     validated = validate_browser_plan(
         {"goal": payload.get("goal") or plan.get("goal") or execution.task.title, "actions": [action]},
         allowed_tools,
     )
-    return validated["actions"][0], str(payload.get("message") or "")[:500], model, provider_name, usage
+    return validated["actions"][0], str(payload.get("message") or "")[:500], model, provider_name, usage, None
 
 
 def _store_usage(execution, model, provider_name, usage):
@@ -154,27 +157,33 @@ def execute_browser_agent_task(celery_task, execution):
             else:
                 if plan.get("action_count", 0) >= max_actions:
                     raise BrowserToolError("The browser workflow reached its action limit before the AI confirmed completion.")
-                action, message, model, provider_name, usage = _ask_for_next_action(
+                action, message, model, provider_name, usage, outcome = _ask_for_next_action(
                     execution, allowed_tools, plan, observation
                 )
                 _store_usage(execution, model, provider_name, usage)
                 if action is None:
-                    execution.tool_plan = {**plan, "done": True, "requires_approval": False}
-                    execution.status = AgentExecution.Status.SUCCEEDED
+                    completed = outcome == "completed"
+                    execution.tool_plan = {**plan, "done": completed, "needs_input": not completed, "requires_approval": False}
+                    execution.status = AgentExecution.Status.SUCCEEDED if completed else AgentExecution.Status.FAILED
                     execution.finished_at = timezone.now()
                     execution.started_at = execution.started_at or timezone.now()
-                    execution.output_text = f"Browser workflow finished: {message}"[:2000]
+                    execution.output_text = (
+                        f"Browser workflow completed: {message}" if completed
+                        else f"Browser workflow needs your input: {message}"
+                    )[:2000]
+                    execution.error_message = "" if completed else message
                     execution.save(update_fields=[
-                        "tool_plan", "status", "finished_at", "started_at", "output_text",
+                        "tool_plan", "status", "finished_at", "started_at", "output_text", "error_message",
                         "provider", "model", "routing_reason", "prompt_tokens", "completion_tokens",
                         "total_tokens", "usage_reported", "estimated_cost_usd", "latency_ms", "updated_at",
                     ])
                     record_execution_event(
-                        execution, AgentExecutionEvent.EventType.SUCCEEDED,
-                        "Adaptive browser operator declared the workflow complete based on page evidence.",
-                        details={"completed_steps": len(execution.tool_results), "goal": plan.get("goal", "")},
+                        execution, AgentExecutionEvent.EventType.SUCCEEDED if completed else AgentExecutionEvent.EventType.FAILED,
+                        "Adaptive browser operator confirmed completion from page evidence." if completed
+                        else "Adaptive browser operator stopped because user input is required.",
+                        details={"completed_steps": len(execution.tool_results), "goal": plan.get("goal", ""), "needs_input": not completed},
                     )
-                    if execution.task.status not in (execution.task.Status.DONE, execution.task.Status.CANCELLED):
+                    if completed and execution.task.status not in (execution.task.Status.DONE, execution.task.Status.CANCELLED):
                         execution.task.status = execution.task.Status.IN_REVIEW
                         execution.task.save(update_fields=["status", "updated_at"])
                     return execution.status
@@ -200,6 +209,7 @@ def execute_browser_agent_task(celery_task, execution):
                 execution.pk,
                 execution.task.project_id,
                 start_url=plan.get("current_url") if action["tool"] != "browser.navigate" else None,
+                step_offset=plan.get("action_count", 0),
             )
             if not result:
                 raise BrowserToolError("The browser returned no result for the requested action.")
@@ -212,6 +222,7 @@ def execute_browser_agent_task(celery_task, execution):
                 details={"step": plan.get("action_count", 0) + 1, "tool": action["tool"], "has_evidence": bool(item.get("evidence_path"))},
             )
             if item.get("status") == "failed":
+                execution.save(update_fields=["tool_results", "updated_at"])
                 raise BrowserToolError(item.get("error") or f"{action['tool']} failed.")
 
             plan["action_count"] = plan.get("action_count", 0) + 1
