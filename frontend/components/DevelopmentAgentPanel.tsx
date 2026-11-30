@@ -4,6 +4,8 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Check, ChevronDown, ChevronUp, Code2, GitCommit, Loader2, RefreshCw, ShieldCheck, Sparkles, X } from "lucide-react";
 import { apiRequest } from "@/lib/api";
 
+type WorkEvent = { id: number; event_type: string; message: string; actor_username: string | null; created_at: string };
+
 type WorkItem = {
   id: number;
   project: number;
@@ -42,6 +44,9 @@ export function DevelopmentAgentPanel({ projectId }: { projectId: number }) {
   const [actionId, setActionId] = useState<number | null>(null);
   const [expanded, setExpanded] = useState<number | null>(null);
   const [error, setError] = useState("");
+  const [auditId, setAuditId] = useState<number | null>(null);
+  const [auditEvents, setAuditEvents] = useState<WorkEvent[]>([]);
+  const [auditLoading, setAuditLoading] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -55,6 +60,30 @@ export function DevelopmentAgentPanel({ projectId }: { projectId: number }) {
   }, [projectId]);
 
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    const hasPending = items.some((item) => ["queued", "generating", "approved", "applying"].includes(item.status));
+    if (!hasPending) return;
+    const timer = window.setInterval(() => { void load(); }, 7000);
+    return () => window.clearInterval(timer);
+  }, [items, load]);
+
+  async function toggleAudit(item: WorkItem) {
+    if (auditId === item.id) {
+      setAuditId(null);
+      setAuditEvents([]);
+      return;
+    }
+    setAuditId(item.id);
+    setAuditLoading(true);
+    try {
+      setAuditEvents(await apiRequest<WorkEvent[]>("/development-work-items/" + item.id + "/events/"));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load the development audit trail.");
+    } finally {
+      setAuditLoading(false);
+    }
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -144,6 +173,9 @@ export function DevelopmentAgentPanel({ projectId }: { projectId: number }) {
                 {expanded === item.id ? <ChevronUp size={14}/> : <ChevronDown size={14}/>}
                 {expanded === item.id ? "Hide proposal" : "Review proposal"}
               </button>
+              <button className="secondary-button" onClick={() => void toggleAudit(item)}>
+                {auditId === item.id ? "Hide audit trail" : "Audit trail"}
+              </button>
               {item.status === "proposed" && (
                 <>
                   <button className="secondary-button development-reject" disabled={actionId !== null} onClick={() => void decide(item, "reject")}>
@@ -156,6 +188,16 @@ export function DevelopmentAgentPanel({ projectId }: { projectId: number }) {
                 </>
               )}
             </div>
+            {auditId === item.id && (
+              <div className="development-audit-list">
+                {auditLoading ? <small>Loading audit trail…</small> : auditEvents.length === 0 ? <small>No audit events recorded.</small> : auditEvents.map((event) => (
+                  <div className="development-audit-event" key={event.id}>
+                    <i/>
+                    <div><b>{event.event_type.replaceAll("_", " ")}</b><p>{event.message}</p><small>{event.actor_username ? "By " + event.actor_username + " · " : ""}{new Date(event.created_at).toLocaleString()}</small></div>
+                  </div>
+                ))}
+              </div>
+            )}
             {expanded === item.id && (
               <div className="development-proposal-detail">
                 {item.rationale && <div><b>Engineering rationale</b><p>{item.rationale}</p></div>}
