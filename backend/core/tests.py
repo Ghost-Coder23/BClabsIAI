@@ -6,7 +6,7 @@ import os
 from cryptography.fernet import Fernet
 from rest_framework.test import APIClient
 
-from .models import AIModel, AIProvider, Agent, AgentExecution, BudgetPolicy, BudgetReservation, Department, Project, Task
+from .models import AIModel, AIProvider, Agent, AgentExecution, BudgetPolicy, BudgetReservation, ClientAccount, ClientMembership, Department, Project, SupportTicket, Task, TicketMessage
 from .services.key_vault import decrypt_api_key, encrypt_api_key
 
 
@@ -105,6 +105,27 @@ class ChairmanSessionAuthTests(TestCase):
         )
         self.assertEqual(login_response.status_code, 200)
         self.assertTrue(login_response.json()["authenticated"])
+        self.assertEqual(self.client.get("/api/auth/me/").status_code, 200)
+
+    def test_active_client_member_can_login_and_read_scoped_session(self):
+        user_model = get_user_model()
+        client_user = user_model.objects.create_user(
+            username="client-member", password="client-password"
+        )
+        account = ClientAccount.objects.create(name="Example Client", created_by=self.chairman)
+        ClientMembership.objects.create(client=account, user=client_user, role=ClientMembership.Role.ADMIN)
+        self.client.get("/api/auth/csrf/")
+        csrf_token = self.client.cookies["csrftoken"].value
+        response = self.client.post(
+            "/api/auth/login/",
+            data='{"username":"client-member","password":"client-password"}',
+            content_type="application/json",
+            HTTP_X_CSRFTOKEN=csrf_token,
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["user"]["is_client"])
+        self.assertFalse(response.json()["user"]["is_staff"])
+        self.assertEqual(response.json()["user"]["client_accounts"][0]["id"], account.id)
         self.assertEqual(self.client.get("/api/auth/me/").status_code, 200)
 
     def test_non_staff_user_cannot_login(self):
