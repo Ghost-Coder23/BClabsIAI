@@ -218,6 +218,18 @@ class PaymentSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Payment amount must be greater than zero.")
         return value
 
+    def validate(self, attrs):
+        invoice = attrs.get("invoice")
+        amount = attrs.get("amount", Decimal("0"))
+        if invoice and invoice.status in (Invoice.Status.DRAFT, Invoice.Status.VOID):
+            raise serializers.ValidationError({"invoice": "Payments can only be recorded against issued invoices."})
+        if invoice:
+            paid = sum((item.amount for item in invoice.payments.filter(status=Payment.Status.CONFIRMED)), Decimal("0"))
+            pending = sum((item.amount for item in invoice.payments.filter(status=Payment.Status.PENDING)), Decimal("0"))
+            if paid + pending + amount > invoice.total_amount:
+                raise serializers.ValidationError({"amount": "Payment exceeds the remaining invoice balance."})
+        return attrs
+
 
 class FinanceLedgerEntrySerializer(serializers.ModelSerializer):
     client_name = serializers.CharField(source="client.name", read_only=True, allow_null=True)
