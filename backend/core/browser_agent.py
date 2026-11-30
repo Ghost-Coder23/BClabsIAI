@@ -155,8 +155,6 @@ def execute_browser_agent_task(celery_task, execution):
                 action = validate_browser_plan({"actions": [pending_action]}, allowed_tools)["actions"][0]
                 plan.pop("pending_action", None)
             else:
-                if plan.get("action_count", 0) >= max_actions:
-                    raise BrowserToolError("The browser workflow reached its action limit before the AI confirmed completion.")
                 action, message, model, provider_name, usage, outcome = _ask_for_next_action(
                     execution, allowed_tools, plan, observation
                 )
@@ -187,6 +185,8 @@ def execute_browser_agent_task(celery_task, execution):
                         execution.task.status = execution.task.Status.IN_REVIEW
                         execution.task.save(update_fields=["status", "updated_at"])
                     return execution.status
+                if plan.get("action_count", 0) >= max_actions:
+                    raise BrowserToolError("The browser workflow reached its action limit before another action could run.")
 
             plan["goal"] = plan.get("goal") or execution.task.title
             requires_approval = (
