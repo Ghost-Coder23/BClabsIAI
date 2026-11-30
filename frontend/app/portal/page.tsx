@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { signOut, apiRequest } from "@/lib/api";
-import { ArrowLeft, Building2, LifeBuoy, LogOut, MessageCircle, Plus, Send, ShieldCheck } from "lucide-react";
+import { Building2, LifeBuoy, LogOut, MessageCircle, Plus, Send, ShieldCheck } from "lucide-react";
 
 type Client = { id:number; name:string; slug:string; role:string };
 type PortalMe = { username:string; clients:Client[] };
