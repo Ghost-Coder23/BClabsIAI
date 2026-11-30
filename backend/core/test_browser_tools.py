@@ -256,3 +256,26 @@ class BrowserExecutionFlowTests(TestCase):
         self.assertIn("needs your input", execution.output_text)
         self.assertNotEqual(execution.status, AgentExecution.Status.SUCCEEDED)
         run_browser.assert_not_called()
+
+    @override_settings(BROWSER_ALLOWED_DOMAINS=["erp.example.com"])
+    @patch("core.browser_agent.generate_agent_response")
+    @patch("core.browser_agent.run_browser_plan")
+    def test_interrupted_action_is_not_automatically_replayed(self, run_browser, generate):
+        from .tasks import execute_agent_task
+
+        execution = self.create_browser_execution()
+        execution.tool_plan = {
+            "adaptive": True,
+            "goal": "Create a purchase order",
+            "current_url": "https://erp.example.com/web",
+            "action_count": 1,
+            "history": [],
+            "in_progress_action": {"tool": "browser.click", "step": 2},
+        }
+        execution.save(update_fields=["tool_plan"])
+        result = execute_agent_task.run(execution.id)
+        execution.refresh_from_db()
+        self.assertEqual(result, AgentExecution.Status.FAILED)
+        self.assertIn("Automatic replay is blocked", execution.error_message)
+        run_browser.assert_not_called()
+        generate.assert_not_called()
