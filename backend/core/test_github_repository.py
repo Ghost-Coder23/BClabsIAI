@@ -98,6 +98,10 @@ class GitHubRepositoryInspectionTests(SimpleTestCase):
             inspect_repository("https://github.com/Example/Repo", path="../secrets.txt")
         with self.assertRaises(GitHubRepositoryError):
             inspect_repository("https://github.com/Example/Repo", path=r"backend\..\secrets.txt")
+        with self.assertRaises(GitHubRepositoryError):
+            inspect_repository("https://github.com/Example/Repo", path=".env")
+        with self.assertRaises(GitHubRepositoryError):
+            inspect_repository("https://github.com/Example/Repo", path="config/production.pem")
 
         self.assertEqual(mocked_urlopen.call_count, 0)
 
