@@ -12,6 +12,7 @@ from .views import (
     DevelopmentWorkItemViewSet,
     ProjectViewSet,
     TaskViewSet,
+    budget_policy,
     command_summary,
     health,
     usage_summary,
@@ -32,6 +33,7 @@ urlpatterns = [
     path("health/", health, name="api-health"),
     path("command-summary/", command_summary, name="command-summary"),
     path("usage/summary/", usage_summary, name="usage-summary"),
+    path("budget/policy/", budget_policy, name="budget-policy"),
     path("github/repository/", GitHubRepositoryInspectionView.as_view(), name="github-repository-inspection"),
     path("", include(router.urls)),
 ]
