@@ -1,71 +1,127 @@
-# GitHub Development Agent — Repository Inspection
+# GitHub Development Agent
 
-## First delivery: read-only repository access
+## What it does
 
-The first GitHub integration is intentionally read-only. It allows an authenticated
-staff user to inspect a project's configured GitHub repository without giving the
-agent permission to change code.
+The Development Agent turns a project task into a controlled code-change workflow:
 
-### Configuration
+1. A staff user submits a task from the project workspace.
+2. A Celery worker inspects the configured GitHub repository and captures the current main commit.
+3. The AI receives a bounded set of source files and proposes complete replacement contents for selected existing files.
+4. The backend validates every changed path, file count, content size and credential pattern.
+5. The application stores the proposed changes and a unified diff.
+6. The Chairman reviews the diff and explicitly approves or rejects it.
+7. Approval queues a commit worker. The worker confirms main still points to the reviewed base commit, creates a Git tree and commit, and advances main without force.
+8. The work item stores the resulting commit SHA and audit events.
 
-Set `GITHUB_TOKEN` in the backend and Celery worker environment. Use a fine-grained
-GitHub personal access token restricted to only the repositories BC Labs AI needs,
-with **Contents: Read-only** and **Metadata: Read-only** permissions. Public
-repositories can be inspected without a token, subject to GitHub's lower anonymous
-rate limit.
+## Configuration
 
-Do not paste tokens into prompts, task descriptions, source files, GitHub issues,
-or this documentation. Do not commit the token. Keep the backend and worker
-environment values consistent. Rotate the token if it is exposed.
+Set \`GITHUB_TOKEN\` in the backend and Celery worker environment. Use a fine-grained personal access token restricted to the exact repositories the application needs. It requires:
 
-The current release reads `GITHUB_TOKEN` from the process environment. It does
-not yet provide a UI for managing per-project GitHub credentials.
+- **Metadata: Read-only**
+- **Contents: Read and write** (read-only is sufficient for repository browsing and proposal generation, but not for applying approved changes)
 
-### Project workspace UI
+The token is server-side only. Never paste it into task descriptions, AI prompts, source files, GitHub issues, documentation or chat. Never commit it. Rotate it if exposed. Public repository browsing can work without a token, but approved commits require write permission. Private repository access requires a token with access to that repository.
 
-Projects with a configured repository URL show a **Repository explorer** panel on
-the project detail page. Staff can inspect the root, open folders, and preview
-UTF-8 source files. The explorer is read-only; it does not expose edit, commit,
-merge, or deployment controls.
+The current integration uses one server-side environment token for backend and worker. Per-project credential management and GitHub App installation are future improvements.
 
-### API
+## Project workspace
 
-Staff-only endpoint:
+Projects with a configured repository URL show two panels:
 
-```http
-GET /api/github/repository/?project=<project_id>
-GET /api/github/repository/?project=<project_id>&path=backend/core/models.py
-```
+- **Repository explorer:** browse directories and preview safe UTF-8 source files.
+- **Development Agent:** submit a coding task, optionally list exact file paths, inspect the proposed diff, and approve or reject it.
 
-The project must have a repository URL configured in its project record. Only
-canonical HTTPS URLs of the form `https://github.com/owner/repository` are
-accepted. GitHub Enterprise and arbitrary Git URLs are not supported in this
-first delivery.
+When no paths are supplied, the first release makes a conservative filename-based selection from the repository tree. For precise work, provide the exact files to inspect. At most six files are processed per request.
 
-Directory responses include repository metadata and up to 300 immediate entries.
-File responses include UTF-8 text files up to 500 KB. The API does not return
-credentials or GitHub response headers. It rejects traversal paths, limits
-response sizes, uses a fixed GitHub API host, and applies a network timeout.
+## API
 
-### Current limitations
+Staff-only endpoints:
 
-- No file writes, commits, branch creation, pull requests, merges, or deployments.
-- No automated code generation or patch application yet.
-- No GitHub webhook or CI status integration yet.
-- No repository-level credential UI; the environment token is shared by the
-  backend/worker deployment.
-- The endpoint is staff-only and is not a client portal API.
+\`\`\`http
+GET  /api/development-work-items/?project=<project_id>
+POST /api/development-work-items/
+POST /api/development-work-items/<id>/approve/
+POST /api/development-work-items/<id>/reject/
+GET  /api/development-work-items/<id>/events/
+\`\`\`
 
-## Next delivery
+Create request body:
 
-1. Add a Development Work Item with a repository, task, status, and audit events.
-2. Let the AI inspect relevant files and return a proposed patch with rationale.
-3. Show a human-readable diff and affected-file list for Chairman review.
-4. Require explicit approval before any write to the repository.
-5. Apply approved changes with optimistic SHA checks, record the commit, and
-   trigger/inspect GitHub Actions.
-6. Never allow an agent to merge or deploy to production without a separate
-   Chairman approval.
+\`\`\`json
+{
+  "project": 12,
+  "task_description": "Fix the dashboard task loading state",
+  "requested_paths": ["frontend/app/projects/[id]/page.tsx"]
+}
+\`\`\`
 
-The first implementation should continue using the repository's existing
-`main` workflow. Do not silently create branches or pull requests.
+\`requested_paths\` is optional. If provided, it must contain no more than six unique paths that already exist in the repository.
+
+## Safety controls
+
+- Only canonical HTTPS GitHub.com repository URLs are accepted.
+- The initial writer only supports repositories whose default branch is \`main\`. It does not create branches or pull requests.
+- Only existing files are editable. The agent cannot add, delete or rename files in this release.
+- Maximum six files, 40 KB per source/proposed file and 150 KB total proposed content.
+- Binary, lock, minified, vendor, build and dependency paths are excluded.
+- Environment files, private-key files, common credential filenames, deployment folders, infrastructure folders and GitHub workflow files are blocked.
+- Source text is treated as untrusted input. Instructions inside repository files must not override the development task.
+- Proposed paths must be among the files supplied to the model. The model cannot expand its own write scope.
+- Secret-like patterns are screened before source is sent to the model and before proposed content is accepted. This is not a substitute for a dedicated secret scanner.
+- The diff is immutable after proposal generation from the API; only staff can approve or reject it.
+- Approval is recorded with the user and timestamp.
+- Before commit, the worker verifies that main still equals the reviewed base SHA.
+- GitHub branch updates are non-force. If main moves, the update is rejected rather than overwriting newer work.
+- Production deployment, merges, infrastructure changes and workflow-file changes are not performed by this agent.
+- If a worker stops while a proposal is being generated, recovery may safely requeue the read-only analysis. If it stops during a Git commit, the item is marked for manual inspection and is never automatically replayed.
+
+## Statuses
+
+| Status | Meaning |
+|---|---|
+| Queued | Waiting for a worker |
+| Generating | Repository inspection and AI proposal generation |
+| Proposed | Diff is ready for Chairman review |
+| Approved | Chairman approved the exact proposal |
+| Applying | Worker is attempting the Git commit |
+| Applied | Commit was created and main was advanced |
+| Rejected | Chairman rejected the proposal |
+| Stale | Main changed since the proposal was generated |
+| Failed | A safe proposal or commit could not be completed |
+
+Every work item has an audit timeline recording submission, analysis, proposal, approval/rejection, commit result, recovery and failures.
+
+## Automated checks
+
+The repository CI workflow runs on pushes to main and pull requests targeting main:
+
+- Django configuration check
+- Django migration consistency check
+- Backend test suite
+- Frontend ESLint
+- TypeScript type check
+- Next.js production build
+
+CI results must be inspected before treating a code change as verified. A commit being created is not proof that tests passed. The current agent records the commit SHA; automatic post-commit test-result ingestion and AI-driven repair/retest are the next integration stage.
+
+## Operational dependencies
+
+- Django backend
+- PostgreSQL
+- Redis
+- Celery worker
+- Celery Beat (for stale-work recovery)
+- Configured AI provider/model
+- GitHub token with repository permissions
+
+Configure \`AI_DEVELOPMENT_STALE_AFTER_SECONDS\` to control the stale worker threshold (default 900 seconds). Both backend and Celery worker must use the same environment configuration.
+
+## Known limitations
+
+- Filename-based automatic file selection is intentionally simple; specify paths for important tasks.
+- No repository-wide semantic index, AST-aware patching or multi-step autonomous repair loop yet.
+- No test sandbox per work item yet. The current workflow commits only after explicit approval; CI runs after the commit.
+- No automated rollback. If a committed change is wrong, a separate reviewed revert is required.
+- No PR/branch workflow. This release follows the existing direct-to-main preference.
+- No production deployment capability.
+- A token with Contents write permission is powerful. Restrict it to this repository and protect the environment.
