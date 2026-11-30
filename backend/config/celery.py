@@ -11,4 +11,8 @@ app.conf.beat_schedule = {
         "task": "core.tasks.recover_stale_agent_executions",
         "schedule": 60.0,
     },
+    "recover-stale-development-work-items-every-minute": {
+        "task": "core.tasks.recover_stale_development_work_items",
+        "schedule": 60.0,
+    },
 }
