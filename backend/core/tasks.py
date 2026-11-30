@@ -203,7 +203,7 @@ def generate_development_proposal(work_item_id):
 def start_isolated_development_validation(self, work_item_id):
     from .models import DevelopmentWorkItem
     from .audit import record_development_event
-    from .services.github_development import start_isolated_validation
+    from .services.github_development import start_isolated_validation, cleanup_isolated_validation_ref
 
     item = DevelopmentWorkItem.objects.select_related("project").get(pk=work_item_id)
     if item.status != DevelopmentWorkItem.Status.PROPOSED or item.validation_status in ("success", "failure", "unavailable"):
@@ -219,6 +219,8 @@ def start_isolated_development_validation(self, work_item_id):
         monitor_isolated_development_validation.delay(item.pk)
         return item.validation_status
     except Exception as exc:
+        cleanup_isolated_validation_ref(item)
+        cleanup_isolated_validation_ref(item)
         item.validation_status = "unavailable"
         item.validation_summary = str(exc)[:2000]
         item.save(update_fields=["validation_status", "validation_summary", "updated_at"])
@@ -234,7 +236,7 @@ def start_isolated_development_validation(self, work_item_id):
 def monitor_isolated_development_validation(self, work_item_id):
     from .models import DevelopmentWorkItem
     from .audit import record_development_event
-    from .services.github_development import DevelopmentAgentError, inspect_isolated_validation
+    from .services.github_development import DevelopmentAgentError, inspect_isolated_validation, cleanup_isolated_validation_ref
 
     item = DevelopmentWorkItem.objects.select_related("project").get(pk=work_item_id)
     if item.status != DevelopmentWorkItem.Status.PROPOSED or item.validation_status in ("success", "failure", "unavailable"):
@@ -258,6 +260,7 @@ def monitor_isolated_development_validation(self, work_item_id):
     if result["state"] == "pending":
         if self.request.retries < self.max_retries:
             raise self.retry()
+        cleanup_isolated_validation_ref(item)
         item.validation_status = "unavailable"
         item.validation_summary = "No completed isolated CI result was found after repeated checks. Approval remains blocked."
         item.save(update_fields=["validation_status", "validation_summary", "updated_at"])
