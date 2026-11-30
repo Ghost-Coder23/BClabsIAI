@@ -4,6 +4,9 @@ import re
 from pathlib import Path
 from urllib.parse import urlparse
 
+from ..models import BrowserProfile
+from .key_vault import AIKeyEncryptionError, decrypt_api_key, encrypt_api_key
+
 from django.conf import settings
 from django.utils import timezone
 
@@ -116,8 +119,24 @@ def parse_browser_plan(response, allowed_tools):
     return validate_browser_plan(plan, allowed_tools)
 
 
-def run_browser_plan(plan, execution_id):
+def run_browser_plan(plan, execution_id, project_id=None):
     from playwright.sync_api import sync_playwright
+
+    profile = None
+    storage_state = None
+    target = next((action.get("url") for action in plan.get("actions", []) if action.get("tool") == "browser.navigate"), None)
+    if project_id and target:
+        target_host = (urlparse(target).hostname or "").lower().rstrip(".")
+        profile = BrowserProfile.objects.filter(
+            project_id=project_id, is_active=True
+        ).order_by("-updated_at").first()
+        if profile and (urlparse(profile.base_url).hostname or "").lower().rstrip(".") != target_host:
+            profile = None
+        if profile and profile.storage_state_encrypted:
+            try:
+                storage_state = json.loads(decrypt_api_key(profile.storage_state_encrypted))
+            except (AIKeyEncryptionError, json.JSONDecodeError) as exc:
+                raise BrowserToolError("The selected browser profile session cannot be decrypted. Check the server encryption key.") from exc
 
     evidence_dir = Path(settings.BROWSER_EVIDENCE_DIR)
     evidence_dir.mkdir(parents=True, exist_ok=True)
@@ -126,9 +145,8 @@ def run_browser_plan(plan, execution_id):
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True, args=["--no-sandbox"])
         context_options = {}
-        state_path = getattr(settings, "BROWSER_STORAGE_STATE_PATH", "")
-        if state_path and Path(state_path).is_file():
-            context_options["storage_state"] = state_path
+        if storage_state is not None:
+            context_options["storage_state"] = storage_state
         context = browser.new_context(**context_options)
         page = context.new_page()
         page.set_default_timeout(settings.BROWSER_ACTION_TIMEOUT_MS)
@@ -192,6 +210,18 @@ def run_browser_plan(plan, execution_id):
                     results.append(detail)
                     break
         finally:
+            if profile and storage_state is not None:
+                try:
+                    latest_state = context.storage_state()
+                    profile.storage_state_encrypted = encrypt_api_key(json.dumps(latest_state, separators=(",", ":")))
+                    profile.save(update_fields=["storage_state_encrypted", "updated_at"])
+                except AIKeyEncryptionError as exc:
+                    results.append({
+                        "step": len(results) + 1,
+                        "tool": "browser.profile_persist",
+                        "status": "failed",
+                        "error": str(exc)[:500],
+                    })
             context.close()
             browser.close()
     return results
