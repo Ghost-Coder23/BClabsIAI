@@ -147,7 +147,7 @@ def settle_execution_budget(execution, *, succeeded):
     reservation = BudgetReservation.objects.select_for_update().filter(execution=execution).first()
     if not reservation or reservation.status == BudgetReservation.Status.RELEASED:
         return reservation
-    if not succeeded:
+    if not succeeded and reservation.estimated_usage_usd <= 0:
         reservation.status = BudgetReservation.Status.RELEASED
         reservation.actual_cost_usd = None
     elif execution.estimated_cost_usd is None:
