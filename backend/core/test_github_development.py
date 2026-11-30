@@ -11,6 +11,7 @@ from core.services.github_development import (
     _parse_model_json,
     apply_approved_proposal,
     generate_proposal,
+    inspect_development_ci,
 )
 
 
@@ -183,3 +184,104 @@ class DevelopmentWorkItemAPITests(TestCase):
         response = self.client.post("/api/development-work-items/%s/approve/" % item.pk, {}, format="json")
         self.assertEqual(response.status_code, 400)
         mocked_delay.assert_not_called()
+
+
+class DevelopmentCIMonitoringTests(SimpleTestCase):
+    def setUp(self):
+        self.item = DevelopmentWorkItem(
+            id=41,
+            project=Project(
+                id=5, name="Example", slug="example",
+                repository_url="https://github.com/example/repo", created_by_id=1,
+            ),
+            task_description="Update dashboard",
+            commit_sha="commit123",
+            status=DevelopmentWorkItem.Status.APPLIED,
+        )
+
+    @patch("core.services.github_development._github")
+    def test_records_successful_main_branch_ci_run(self, mocked_github):
+        mocked_github.return_value = {
+            "workflow_runs": [{
+                "id": 9001,
+                "head_sha": "commit123",
+                "head_branch": "main",
+                "event": "push",
+                "status": "completed",
+                "conclusion": "success",
+                "html_url": "https://github.com/example/repo/actions/runs/9001",
+            }]
+        }
+        with patch.object(self.item, "save"):
+            result = inspect_development_ci(self.item)
+
+        self.assertEqual(result["state"], "success")
+        self.assertEqual(self.item.ci_status, "success")
+        self.assertEqual(self.item.ci_run_id, 9001)
+        self.assertEqual(self.item.ci_run_url, "https://github.com/example/repo/actions/runs/9001")
+
+    @patch("core.services.github_development._github")
+    def test_waits_when_ci_run_has_not_started(self, mocked_github):
+        mocked_github.return_value = {"workflow_runs": []}
+        with patch.object(self.item, "save"):
+            result = inspect_development_ci(self.item)
+        self.assertEqual(result["state"], "pending")
+        self.assertEqual(self.item.ci_status, "pending")
+
+    @patch("core.services.github_development._download_job_logs", return_value="AssertionError: expected 2 got 3")
+    @patch("core.services.github_development._github")
+    def test_collects_failed_job_context_for_bounded_repair(self, mocked_github, mocked_logs):
+        mocked_github.side_effect = [
+            {"workflow_runs": [{
+                "id": 9002,
+                "head_sha": "commit123",
+                "head_branch": "main",
+                "event": "push",
+                "status": "completed",
+                "conclusion": "failure",
+                "html_url": "https://github.com/example/repo/actions/runs/9002",
+            }]},
+            {"jobs": [{"id": 55, "name": "Backend tests", "conclusion": "failure"}]},
+        ]
+        with patch.object(self.item, "save"):
+            result = inspect_development_ci(self.item)
+        self.assertEqual(result["state"], "failure")
+        self.assertEqual(self.item.ci_status, "failure")
+        self.assertIn("Backend tests", result["summary"])
+        self.assertIn("AssertionError", result["failure_context"])
+        mocked_logs.assert_called_once_with("example", "repo", "/repos/example/repo", 55)
+
+
+class DevelopmentCommitTests(SimpleTestCase):
+    @patch("core.services.github_development._github")
+    def test_creates_commit_and_updates_main_without_force(self, mocked_github):
+        item = DevelopmentWorkItem(
+            id=8,
+            project=Project(
+                id=5, name="Example", slug="example",
+                repository_url="https://github.com/example/repo", created_by_id=1,
+            ),
+            task_description="Change dashboard heading",
+            summary="Update heading",
+            base_commit_sha="base123",
+            status=DevelopmentWorkItem.Status.APPLYING,
+            patch_files=[{
+                "path": "frontend/app/page.tsx",
+                "proposed_content": "export default function Page() { return <h1>Updated</h1>; }",
+            }],
+        )
+        mocked_github.side_effect = [
+            {"object": {"sha": "base123"}},
+            {"tree": {"sha": "tree123"}},
+            {"sha": "newtree123"},
+            {"sha": "newcommit123"},
+            {},
+        ]
+        with patch.object(item, "save"):
+            result = apply_approved_proposal(item)
+
+        self.assertEqual(result.status, DevelopmentWorkItem.Status.APPLIED)
+        self.assertEqual(result.commit_sha, "newcommit123")
+        update_ref = mocked_github.call_args_list[-1]
+        self.assertEqual(update_ref.args[3], "/repos/example/repo/git/refs/heads/main")
+        self.assertFalse(update_ref.kwargs["payload"]["force"])
