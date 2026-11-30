@@ -6,7 +6,7 @@ import os
 from cryptography.fernet import Fernet
 from rest_framework.test import APIClient
 
-from .models import AIModel, AIProvider, Agent, AgentExecution, BudgetPolicy, BudgetReservation, ClientAccount, ClientMembership, Department, Project, SupportTicket, Task, TicketMessage
+from .models import AIModel, AIProvider, Agent, AgentExecution, BudgetPolicy, BudgetReservation, ClientAccount, ClientMembership, CRMLead, Department, Project, SupportTicket, Task, TicketMessage
 from .services.key_vault import decrypt_api_key, encrypt_api_key
 
 
