@@ -9,6 +9,11 @@ type WorkEvent = { id: number; event_type: string; message: string; actor_userna
 type WorkItem = {
   id: number;
   project: number;
+  repository_url: string;
+  repair_attempt: number;
+  ci_status: "not_started" | "pending" | "success" | "failure" | "unavailable";
+  ci_run_url: string;
+  ci_summary: string;
   task_description: string;
   status: "queued" | "generating" | "proposed" | "approved" | "applying" | "applied" | "rejected" | "stale" | "failed";
   base_commit_sha: string;
@@ -167,7 +172,9 @@ export function DevelopmentAgentPanel({ projectId }: { projectId: number }) {
             {item.summary && <p>{item.task_description}</p>}
             {item.changed_paths.length > 0 && <div className="development-work-files">{item.changed_paths.map((path) => <code key={path}>{path}</code>)}</div>}
             {item.error_message && <div className="registry-error">{item.error_message}</div>}
-            {item.commit_sha && <a className="development-commit-link" href={"https://github.com/Ghost-Coder23/BClabsIAI/commit/" + item.commit_sha} target="_blank" rel="noreferrer"><GitCommit size={14}/> Commit {item.commit_sha.slice(0, 10)}</a>}
+            {item.repair_attempt > 0 && <span className="development-repair-label">Automated repair attempt {item.repair_attempt}/2</span>}
+            {item.commit_sha && <a className="development-commit-link" href={item.repository_url.replace(/\\.git$/, "") + "/commit/" + item.commit_sha} target="_blank" rel="noreferrer"><GitCommit size={14}/> Commit {item.commit_sha.slice(0, 10)}</a>}
+            {item.commit_sha && <div className={"development-ci-status ci-" + item.ci_status}>CI: {item.ci_status.replaceAll("_", " ")}{item.ci_summary ? " · " + item.ci_summary : ""}{item.ci_run_url ? <a href={item.ci_run_url} target="_blank" rel="noreferrer">Open run ↗</a> : null}</div>}
             <div className="development-work-actions">
               <button className="secondary-button" onClick={() => setExpanded(expanded === item.id ? null : item.id)}>
                 {expanded === item.id ? <ChevronUp size={14}/> : <ChevronDown size={14}/>}
