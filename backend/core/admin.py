@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import AIModel, AIProvider, Agent, AgentExecution, BudgetPolicy, BudgetReservation, ClientAccount, ClientMembership, ClientSubscription, CRMLead, Department, FinanceLedgerEntry, Invoice, InvoiceLine, Payment, Project, ServicePlan, SupportTicket, Task, TicketMessage
+from .models import AIModel, AIProvider, Agent, AgentExecution, BudgetPolicy, BudgetReservation, ClientAccount, ClientMembership, ClientSubscription, CRMLead, Department, FinanceLedgerEntry, Invoice, InvoiceLine, MarketingCampaign, CampaignRecipient, Payment, Project, ServicePlan, SupportTicket, Task, TicketMessage
 
 
 @admin.register(Department)
@@ -159,3 +159,19 @@ class FinanceLedgerEntryAdmin(admin.ModelAdmin):
     list_filter = ("entry_type", "category", "currency", "entry_date")
     search_fields = ("description", "client__name", "invoice__number")
     readonly_fields = ("created_by", "created_at", "payment")
+
+
+@admin.register(MarketingCampaign)
+class MarketingCampaignAdmin(admin.ModelAdmin):
+    list_display = ("name", "channel", "status", "planned_budget_usd", "actual_spend_usd", "owner", "starts_at")
+    list_filter = ("channel", "status")
+    search_fields = ("name", "objective", "subject", "message_body")
+    readonly_fields = ("created_at", "updated_at")
+
+
+@admin.register(CampaignRecipient)
+class CampaignRecipientAdmin(admin.ModelAdmin):
+    list_display = ("campaign", "lead", "client", "status", "last_activity_at")
+    list_filter = ("status", "campaign")
+    search_fields = ("campaign__name", "lead__company_name", "client__name")
+    readonly_fields = ("created_at",)
