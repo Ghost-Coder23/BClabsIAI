@@ -123,3 +123,54 @@ class GitHubRepositoryInspectionTests(SimpleTestCase):
         result = inspect_repository("https://github.com/Example/Repo", path=".env.example")
 
         self.assertEqual(result["content"], source)
+
+
+from django.contrib.auth import get_user_model
+from rest_framework.test import APIClient
+
+from .models import Project
+
+
+class GitHubRepositoryInspectionAPITests(SimpleTestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.staff_user = get_user_model()(username="chairman", is_staff=True)
+        self.regular_user = get_user_model()(username="member", is_staff=False)
+        self.project = Project(
+            id=77,
+            name="Inspection Test Project",
+            slug="inspection-test-project",
+            repository_url="https://github.com/Example/Repo",
+            created_by_id=1,
+        )
+
+    @patch("core.github_views.inspect_repository")
+    def test_staff_can_inspect_configured_project_repository(self, mocked_inspect):
+        from django.test import override_settings
+        from django.contrib.auth.models import AnonymousUser
+        from rest_framework.test import force_authenticate
+        from django.urls import reverse
+
+        # Use a lightweight in-memory model instance; the view only needs its configured fields.
+        mocked_inspect.return_value = {
+            "repository": "Example/Repo",
+            "private": True,
+            "default_branch": "main",
+            "kind": "directory",
+            "entries": [],
+            "truncated": False,
+        }
+        self.client.force_authenticate(user=self.staff_user)
+        with patch("core.github_views.Project.objects.get", return_value=self.project):
+            response = self.client.get(reverse("github-repository-inspection"), {"project": 77})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["repository"], "Example/Repo")
+        mocked_inspect.assert_called_once_with("https://github.com/Example/Repo", path="")
+
+    def test_non_staff_user_is_denied(self):
+        from django.urls import reverse
+
+        self.client.force_authenticate(user=self.regular_user)
+        response = self.client.get(reverse("github-repository-inspection"), {"project": 77})
+        self.assertEqual(response.status_code, 403)
