@@ -37,7 +37,7 @@ def parse_repository_url(repository_url):
 
 def _normalize_repository_path(path):
     raw_path = (path or "").strip()
-    if "\\\\" in raw_path:
+    if "\\" in raw_path:
         raise GitHubRepositoryError("The requested repository path is invalid.")
     normalized = raw_path.strip("/")
     if normalized and any(part in ("", ".", "..") for part in normalized.split("/")):
