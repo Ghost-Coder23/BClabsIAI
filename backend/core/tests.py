@@ -421,6 +421,9 @@ class AIModelManagementTests(TestCase):
             is_default=True,
         )
         from .services.ai_provider import generate_agent_response
+        policy = BudgetPolicy.current()
+        policy.enabled = False
+        policy.save(update_fields=["enabled", "updated_at"])
         result = generate_agent_response(system_prompt="System", user_prompt="Hello")
         self.assertEqual(result[:3], ("Configured model response", "configured-chat-model", "Configured Provider"))
         self.assertIsNone(result[3]["estimated_cost_usd"])
@@ -457,6 +460,15 @@ class AIUsageAndRoutingTests(TestCase):
             api_key_encrypted=encrypt_api_key(f"secret-{slug}"), is_active=True, is_default=default,
         )
 
+    def make_reserved_execution(self):
+        execution = AgentExecution.objects.create(
+            task=self.task, agent=self.agent, requested_by=self.admin,
+            input_prompt="Direct model routing test.",
+        )
+        from .services.budget_controls import reserve_execution_budget
+        reserve_execution_budget(execution)
+        return execution
+
     def test_smart_router_prefers_free_model_and_records_usage(self):
         paid_provider = self.make_provider("Paid Provider", "paid-provider", default=True)
         free_provider = self.make_provider("Free Provider", "free-provider")
@@ -477,7 +489,7 @@ class AIUsageAndRoutingTests(TestCase):
             from .services.ai_provider import generate_agent_response
             result = generate_agent_response(
                 system_prompt="You are a developer.", user_prompt="Build this API.",
-                agent=self.agent, task=self.task,
+                agent=self.agent, task=self.task, execution=self.make_reserved_execution(),
             )
         self.assertEqual(result[1], "free-coder")
         self.assertEqual(result[2], "Free Provider")
@@ -505,6 +517,7 @@ class AIUsageAndRoutingTests(TestCase):
         with patch("core.services.ai_provider._request_json", side_effect=[AIProviderError("Rate limited"), payload]) as request:
             result = generate_agent_response(
                 system_prompt="System", user_prompt="Build code", agent=self.agent, task=self.task,
+                execution=self.make_reserved_execution(),
             )
         self.assertEqual(result[1], "free-second")
         self.assertIn("Automatic fallback", result[3]["routing_reason"])
