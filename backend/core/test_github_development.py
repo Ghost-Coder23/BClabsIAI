@@ -488,6 +488,7 @@ class DevelopmentIsolatedValidationTests(SimpleTestCase):
             {"tree": {"sha": "base-tree"}},
             {"sha": "validation-tree"},
             {"sha": "validation-commit"},
+            DevelopmentAgentError("GitHub repository, branch, commit, or file was not found."),
             {},
         ]
         with patch.object(self.item, "save"):
