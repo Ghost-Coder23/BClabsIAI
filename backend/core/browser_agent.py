@@ -164,6 +164,12 @@ def execute_browser_agent_task(celery_task, execution):
                 )
                 _store_usage(execution, model, provider_name, usage)
                 if action is None:
+                    if session is not None:
+                        session.close()
+                        close_error = getattr(session, "close_error", None)
+                        session = None
+                        if close_error:
+                            raise BrowserToolError(close_error)
                     completed = outcome == "completed"
                     execution.tool_plan = {**plan, "done": completed, "needs_input": not completed, "requires_approval": False}
                     execution.status = AgentExecution.Status.SUCCEEDED if completed else AgentExecution.Status.FAILED
@@ -188,12 +194,6 @@ def execute_browser_agent_task(celery_task, execution):
                     if completed and execution.task.status not in (execution.task.Status.DONE, execution.task.Status.CANCELLED):
                         execution.task.status = execution.task.Status.IN_REVIEW
                         execution.task.save(update_fields=["status", "updated_at"])
-                    if session is not None:
-                        session.close()
-                        close_error = getattr(session, "close_error", None)
-                        session = None
-                        if close_error:
-                            raise BrowserToolError(close_error)
                     return execution.status
                 if plan.get("action_count", 0) >= max_actions:
                     raise BrowserToolError("The browser workflow reached its action limit before another action could run.")
