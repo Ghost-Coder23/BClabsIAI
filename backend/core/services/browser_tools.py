@@ -127,11 +127,15 @@ def run_browser_plan(plan, execution_id, project_id=None):
     target = next((action.get("url") for action in plan.get("actions", []) if action.get("tool") == "browser.navigate"), None)
     if project_id and target:
         target_host = (urlparse(target).hostname or "").lower().rstrip(".")
-        profile = BrowserProfile.objects.filter(
-            project_id=project_id, is_active=True
-        ).order_by("-updated_at").first()
-        if profile and (urlparse(profile.base_url).hostname or "").lower().rstrip(".") != target_host:
-            profile = None
+        profile = next(
+            (
+                candidate for candidate in BrowserProfile.objects.filter(
+                    project_id=project_id, is_active=True
+                ).order_by("-updated_at")
+                if (urlparse(candidate.base_url).hostname or "").lower().rstrip(".") == target_host
+            ),
+            None,
+        )
         if profile and profile.storage_state_encrypted:
             try:
                 storage_state = json.loads(decrypt_api_key(profile.storage_state_encrypted))
