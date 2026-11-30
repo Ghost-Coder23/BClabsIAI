@@ -105,7 +105,7 @@ def _await_action_approval(execution, plan, action, message):
     execution.finished_at = None
     execution.output_text = (
         f"Adaptive browser workflow paused for Chairman approval. "
-        f"Next action: {action['tool']}. {message}"
+        f"Next action: {action['tool']}. Approval applies to state-changing actions in this workflow only. {message}"
     )[:2000]
     execution.save(update_fields=[
         "tool_plan", "approved_by", "status", "started_at", "finished_at",
