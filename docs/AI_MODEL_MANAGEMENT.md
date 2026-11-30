@@ -68,7 +68,7 @@ Capability tags and pricing classifications are configuration metadata. The appl
 - Model prices and capability tags are manually configured.
 - Usage and estimated-cost tracking is implemented for successful agent executions when provider usage is reported.
 - Usage dashboard: /usage. Authenticated API: GET /api/usage/summary/.
-- Chairman-configurable company monthly AI budget, per-execution reservation, project monthly caps and output-token limits are implemented. Paid requests are preflighted against manually configured model prices; unknown-priced models are blocked by default. Unknown provider costs and failed calls with reserved estimated usage remain held against the budget until reconciled.
+- Chairman-configurable company monthly AI budget, per-execution reservation, project monthly caps and output-token limits are implemented. Paid requests are preflighted against manually configured model prices; unknown-priced models are blocked by default. Unknown provider costs and failed calls with reserved estimated usage remain held against the budget until reconciled. Chairman-only reconciliation is available from the Usage & Costs page and records an execution audit event.
 - Budget policy is available in Usage & Costs at `/usage`; authenticated staff API: `GET/PATCH /api/budget/policy/`. Project-level monthly caps are configured in project creation/editing.
 - Invoice reconciliation, provider-side hidden-charge reconciliation, client-owned keys and managed self-hosted model lifecycle are not yet implemented.
 - Only authenticated staff users can manage providers and models.
