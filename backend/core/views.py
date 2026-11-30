@@ -230,7 +230,7 @@ class ClientPortalViewSet(viewsets.ViewSet):
         ).order_by("-updated_at")
         return Response([{
             "id": item.id, "name": item.name, "description": item.description,
-            "status": item.status, "target_date": item.target_date,
+            "client_account_id": item.client_account_id, "status": item.status, "target_date": item.target_date,
             "updated_at": item.updated_at,
         } for item in projects])
 
