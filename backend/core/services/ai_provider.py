@@ -157,8 +157,16 @@ def _usage_details(result, model_record, latency_ms, routing_reason):
     }
 
 
-def generate_agent_response(*, system_prompt, user_prompt, model=None, agent=None, task=None):
+def generate_agent_response(*, system_prompt, user_prompt, model=None, agent=None, task=None, execution=None):
     from core.models import AIModel
+
+    from core.services.budget_controls import BudgetLimitExceeded, authorize_model_request
+
+    def authorize(candidate):
+        try:
+            return authorize_model_request(execution, candidate, system_prompt, user_prompt)
+        except BudgetLimitExceeded as exc:
+            raise AIProviderError(str(exc)) from exc
 
     fixed_model = model or None
     candidates = []
@@ -180,12 +188,14 @@ def generate_agent_response(*, system_prompt, user_prompt, model=None, agent=Non
         ).order_by("-is_default"))
 
     if not candidates:
+        max_output_tokens = authorize(None)
         base_url, api_key = _provider_credentials()
         selected_model = fixed_model or os.environ.get("AI_DEFAULT_MODEL", "gpt-4o-mini")
         payload = {
             "model": selected_model,
             "messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}],
             "temperature": 0.2,
+            "max_tokens": max_output_tokens,
         }
         started = time.monotonic()
         result = _request_json(f"{base_url}/chat/completions", api_key, method="POST", payload=payload, timeout=90)
@@ -211,11 +221,13 @@ def generate_agent_response(*, system_prompt, user_prompt, model=None, agent=Non
     retryable_failure = False
     for candidate in candidates:
         try:
+            max_output_tokens = authorize(candidate)
             base_url, api_key = _provider_credentials(candidate.provider)
             payload = {
                 "model": candidate.model_id,
                 "messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}],
                 "temperature": 0.2,
+                "max_tokens": max_output_tokens,
             }
             started = time.monotonic()
             result = _request_json(f"{base_url}/chat/completions", api_key, method="POST", payload=payload, timeout=90)
