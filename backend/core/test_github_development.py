@@ -283,5 +283,5 @@ class DevelopmentCommitTests(SimpleTestCase):
         self.assertEqual(result.status, DevelopmentWorkItem.Status.APPLIED)
         self.assertEqual(result.commit_sha, "newcommit123")
         update_ref = mocked_github.call_args_list[-1]
-        self.assertEqual(update_ref.args[3], "/repos/example/repo/git/refs/heads/main")
+        self.assertEqual(update_ref.args[2], "/repos/example/repo/git/refs/heads/main")
         self.assertFalse(update_ref.kwargs["payload"]["force"])
