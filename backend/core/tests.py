@@ -1197,3 +1197,50 @@ class MarketingCampaignTests(TestCase):
         client_api.force_authenticate(user=self.client_user)
         self.assertEqual(client_api.get("/api/marketing/campaigns/").status_code, 403)
         self.assertEqual(client_api.get("/api/marketing/recipients/").status_code, 403)
+
+
+class ProjectManagementTests(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.staff = user_model.objects.create_superuser(
+            username="project-manager", email="pm@example.test", password="pm-test-password"
+        )
+        self.project = Project.objects.create(name="Delivery Project", created_by=self.staff)
+        self.task = Task.objects.create(project=self.project, title="Implement onboarding")
+        self.api = APIClient()
+        self.api.force_authenticate(user=self.staff)
+
+    def test_milestone_completion_is_timestamped(self):
+        response = self.api.post(
+            "/api/milestones/",
+            {"project": self.project.id, "title": "UAT completed", "status": "completed"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201)
+        milestone = ProjectMilestone.objects.get(pk=response.data["id"])
+        self.assertIsNotNone(milestone.completed_at)
+        reopened = self.api.patch(
+            f"/api/milestones/{milestone.id}/", {"status": "in_progress"}, format="json"
+        )
+        self.assertEqual(reopened.status_code, 200)
+        milestone.refresh_from_db()
+        self.assertIsNone(milestone.completed_at)
+
+    def test_time_entry_rejects_more_than_24_hours(self):
+        response = self.api.post(
+            "/api/time-entries/",
+            {"task": self.task.id, "entry_date": timezone.localdate().isoformat(), "hours": "25", "description": "Impossible day"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_time_entry_is_attributed_to_authenticated_user(self):
+        response = self.api.post(
+            "/api/time-entries/",
+            {"task": self.task.id, "entry_date": timezone.localdate().isoformat(), "hours": "2.5", "description": "Feature work"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201)
+        entry = TimeEntry.objects.get(pk=response.data["id"])
+        self.assertEqual(entry.user, self.staff)
+        self.assertEqual(entry.task.project, self.project)
