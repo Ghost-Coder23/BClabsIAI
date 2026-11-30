@@ -71,3 +71,8 @@ The Development Agent now tests each proposed patch on a temporary `bclabs-ai/va
 ### AI budget controls
 
 BC Labs AI includes Chairman-managed company monthly spending limits, per-execution reservations, optional project monthly caps, per-request model-price preflight, maximum output-token limits, and a default block on models without verified pricing. Unknown costs and failed calls that may have incurred usage remain reserved rather than being silently treated as free. Configure these controls in **Usage & Costs** (/usage).
+
+
+### CRM, client accounts and support
+
+The internal Sales CRM tracks leads and converts Won opportunities into client accounts. Staff can create client memberships, link delivery projects to client organizations, and manage support tickets. Registered client users authenticate separately and receive a tenant-scoped portal for their own projects and support conversations; internal ticket notes and staff APIs are not exposed. See docs/CLIENT_OPERATIONS.md for onboarding and current limitations.
