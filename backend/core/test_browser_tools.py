@@ -139,7 +139,9 @@ class BrowserExecutionFlowTests(TestCase):
              "test-model", "Test Provider", usage),
             ('{"done":false,"action":{"tool":"browser.click","text":"New"}}',
              "test-model", "Test Provider", usage),
-            ('{"done":true,"message":"The page confirms the workflow step is complete."}',
+            ('{"done":false,"action":{"tool":"browser.fill","label":"Vendor","value":"Acme Supplies"}}',
+             "test-model", "Test Provider", usage),
+            ('{"done":true,"outcome":"completed","message":"The purchase order form contains the requested vendor."}',
              "test-model", "Test Provider", usage),
         ]
         first_session = MagicMock()
@@ -153,11 +155,18 @@ class BrowserExecutionFlowTests(TestCase):
         second_session = MagicMock()
         second_session.__enter__.return_value = second_session
         second_session.close_error = None
-        second_session.execute.return_value = {
-            "step": 2, "tool": "browser.click", "status": "completed",
-            "current_url": "https://erp.example.com/web", "page_title": "ERP",
-            "observation": "New Purchase Order form.",
-        }
+        second_session.execute.side_effect = [
+            {
+                "step": 2, "tool": "browser.click", "status": "completed",
+                "current_url": "https://erp.example.com/web", "page_title": "ERP",
+                "observation": "New Purchase Order form.",
+            },
+            {
+                "step": 3, "tool": "browser.fill", "status": "completed",
+                "current_url": "https://erp.example.com/web", "page_title": "ERP",
+                "observation": "Vendor Acme Supplies.",
+            },
+        ]
         run_session.side_effect = [first_session, second_session]
         execution = self.create_browser_execution()
         result = execute_agent_task.run(execution.id)
@@ -178,11 +187,13 @@ class BrowserExecutionFlowTests(TestCase):
         result = execute_agent_task.run(execution.id)
         execution.refresh_from_db()
         self.assertEqual(result, AgentExecution.Status.SUCCEEDED)
-        self.assertEqual(len(execution.tool_results), 2)
+        self.assertEqual(len(execution.tool_results), 3)
         self.assertTrue(execution.tool_plan["done"])
+        self.assertTrue(execution.tool_plan["workflow_approved"])
         self.assertEqual(execution.events.filter(event_type=AgentExecutionEvent.EventType.APPROVED).count(), 1)
-        self.assertEqual(execution.events.filter(event_type=AgentExecutionEvent.EventType.TOOL_COMPLETED).count(), 2)
+        self.assertEqual(execution.events.filter(event_type=AgentExecutionEvent.EventType.TOOL_COMPLETED).count(), 3)
         self.assertEqual(run_session.call_count, 2)
+        self.assertEqual(second_session.execute.call_count, 2)
 
     @override_settings(BROWSER_ALLOWED_DOMAINS=["erp.example.com"])
     def test_evidence_download_is_limited_to_files_for_that_execution(self):
