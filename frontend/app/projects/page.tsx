@@ -10,7 +10,8 @@ type ClientOption={id:number;name:string};
 type Project = { id:number; name:string; client_name:string; client_account_name:string|null; description:string; repository_url:string; status:string; target_date:string|null; monthly_budget_usd:string|null; task_count:number; created_by_username:string };
 export default function ProjectsPage() {
   const router=useRouter();
-  const [items,setItems]=useState<Project[]>([]);\n  const [clients,setClients]=useState<ClientOption[]>([]);
+  const [items,setItems]=useState<Project[]>([]);
+  const [clients,setClients]=useState<ClientOption[]>([]);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState("");
   const [search,setSearch]=useState("");
@@ -21,7 +22,8 @@ export default function ProjectsPage() {
   const [description,setDescription]=useState("");
   const [repository,setRepository]=useState("");
   const [targetDate,setTargetDate]=useState("");
-  const [monthlyBudget,setMonthlyBudget]=useState("");\n  const [clientAccountId,setClientAccountId]=useState("");
+  const [monthlyBudget,setMonthlyBudget]=useState("");
+  const [clientAccountId,setClientAccountId]=useState("");
   async function load(){setLoading(true);setError("");try{const [projectRows,clientRows]=await Promise.all([apiRequest<Project[]>("/projects/"),apiRequest<ClientOption[]>("/clients/")]);setItems(projectRows);setClients(clientRows);}catch(e){router.replace("/login");setError(e instanceof Error?e.message:"Unable to load projects.");}finally{setLoading(false);}}
   useEffect(()=>{apiRequest("/auth/me/").then(load).catch(()=>router.replace("/login"));},[router]);
   async function create(event:FormEvent<HTMLFormElement>){event.preventDefault();setSaving(true);setError("");try{await apiRequest("/projects/",{method:"POST",body:JSON.stringify({name,client_name:client,description,repository_url:repository,status:"planning",target_date:targetDate||null,monthly_budget_usd:monthlyBudget||null,client_account:clientAccountId?Number(clientAccountId):null})});setOpen(false);setName("");setClient("");setDescription("");setRepository("");setTargetDate("");setMonthlyBudget("");setClientAccountId("");await load();}catch(e){setError(e instanceof Error?e.message:"Unable to create project.");}finally{setSaving(false);}}
