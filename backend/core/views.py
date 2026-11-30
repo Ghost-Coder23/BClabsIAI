@@ -11,8 +11,8 @@ from rest_framework import permissions, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
 
-from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, Department, Project, Task
-from .serializers import AIModelSerializer, AIProviderSerializer, AgentExecutionEventSerializer, AgentExecutionSerializer, AgentSerializer, DepartmentSerializer, ProjectSerializer, TaskSerializer
+from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, BrowserProfile, Department, Project, Task
+from .serializers import AIModelSerializer, AIProviderSerializer, AgentExecutionEventSerializer, AgentExecutionSerializer, AgentSerializer, BrowserProfileSerializer, DepartmentSerializer, ProjectSerializer, TaskSerializer
 from .audit import record_execution_event
 
 
@@ -86,6 +86,22 @@ def command_summary(request):
         "tasks_in_progress": Task.objects.filter(status=Task.Status.IN_PROGRESS).count(),
         "pending_approvals": AgentExecution.objects.filter(status=AgentExecution.Status.AWAITING_APPROVAL).count(),
     })
+
+
+class BrowserProfileViewSet(viewsets.ModelViewSet):
+    queryset = BrowserProfile.objects.select_related("project", "created_by").all()
+    serializer_class = BrowserProfileSerializer
+    permission_classes = (AdminWritePermission,)
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        project_id = self.request.query_params.get("project")
+        if project_id:
+            queryset = queryset.filter(project_id=project_id)
+        return queryset
+
+    def perform_create(self, serializer):
+        serializer.save(created_by=self.request.user)
 
 
 class AgentExecutionViewSet(viewsets.ModelViewSet):
