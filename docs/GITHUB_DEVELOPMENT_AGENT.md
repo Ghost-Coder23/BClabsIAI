@@ -119,6 +119,10 @@ CI results must be inspected before treating a code change as verified. A commit
 
 Configure `AI_DEVELOPMENT_STALE_AFTER_SECONDS` to control the stale worker threshold (default 900 seconds). Both backend and Celery worker must use the same environment configuration.
 
+## Verification runbook
+
+Follow [Development Agent Verification](DEVELOPMENT_AGENT_VERIFICATION.md) for setup, proposal review, approved commit, CI monitoring, repair-loop and safety checks.
+
 ## Known limitations
 
 - Filename-based automatic file selection is intentionally simple; specify paths for important tasks.
