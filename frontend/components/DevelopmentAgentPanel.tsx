@@ -173,7 +173,7 @@ export function DevelopmentAgentPanel({ projectId }: { projectId: number }) {
             {item.changed_paths.length > 0 && <div className="development-work-files">{item.changed_paths.map((path) => <code key={path}>{path}</code>)}</div>}
             {item.error_message && <div className="registry-error">{item.error_message}</div>}
             {item.repair_attempt > 0 && <span className="development-repair-label">Automated repair attempt {item.repair_attempt}/2</span>}
-            {item.commit_sha && <a className="development-commit-link" href={item.repository_url.replace(/\\.git$/, "") + "/commit/" + item.commit_sha} target="_blank" rel="noreferrer"><GitCommit size={14}/> Commit {item.commit_sha.slice(0, 10)}</a>}
+            {item.commit_sha && <a className="development-commit-link" href={item.repository_url.replace(/\.git$/, "") + "/commit/" + item.commit_sha} target="_blank" rel="noreferrer"><GitCommit size={14}/> Commit {item.commit_sha.slice(0, 10)}</a>}
             {item.commit_sha && <div className={"development-ci-status ci-" + item.ci_status}>CI: {item.ci_status.replaceAll("_", " ")}{item.ci_summary ? " · " + item.ci_summary : ""}{item.ci_run_url ? <a href={item.ci_run_url} target="_blank" rel="noreferrer">Open run ↗</a> : null}</div>}
             <div className="development-work-actions">
               <button className="secondary-button" onClick={() => setExpanded(expanded === item.id ? null : item.id)}>
