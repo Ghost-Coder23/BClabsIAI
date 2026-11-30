@@ -94,12 +94,14 @@ class GitHubRepositoryInspectionTests(SimpleTestCase):
     def test_rejects_path_traversal_before_any_network_request(self, mocked_urlopen):
         with self.assertRaises(GitHubRepositoryError):
             inspect_repository("https://github.com/Example/Repo", path="../secrets.txt")
+        with self.assertRaises(GitHubRepositoryError):
+            inspect_repository("https://github.com/Example/Repo", path=r"backend\..\secrets.txt")
 
         self.assertEqual(mocked_urlopen.call_count, 0)
 
     @patch("core.services.github_repository.urlopen")
     def test_allows_dotfiles(self, mocked_urlopen):
-        source = "SAFE=true\\n"
+        source = "SAFE=true\n"
         encoded = base64.b64encode(source.encode("utf-8")).decode("ascii")
         mocked_urlopen.side_effect = [
             self.response({
@@ -121,7 +123,3 @@ class GitHubRepositoryInspectionTests(SimpleTestCase):
         result = inspect_repository("https://github.com/Example/Repo", path=".env.example")
 
         self.assertEqual(result["content"], source)
-
-    @staticmethod
-    def response(payload):
-        return BytesIO(json.dumps(payload).encode("utf-8"))
