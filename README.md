@@ -66,3 +66,8 @@ See [Local Development Setup](docs/LOCAL_DEVELOPMENT.md) for Docker-based instru
 ### Isolated pre-approval validation
 
 The Development Agent now tests each proposed patch on a temporary `bclabs-ai/validate/...` Git ref before enabling Chairman approval. The full backend and frontend CI workflow runs against that exact patch. `main` remains unchanged during validation, and temporary refs are deleted after a terminal result. Failed, unavailable, or pending validation blocks approval; the Chairman can still reject the proposal.
+
+
+### AI budget controls
+
+BC Labs AI includes Chairman-managed company monthly spending limits, per-execution reservations, optional project monthly caps, per-request model-price preflight, maximum output-token limits, and a default block on models without verified pricing. Unknown costs and failed calls that may have incurred usage remain reserved rather than being silently treated as free. Configure these controls in **Usage & Costs** (/usage).
