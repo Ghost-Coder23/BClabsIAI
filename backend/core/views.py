@@ -194,12 +194,14 @@ class ClientPortalViewSet(viewsets.ViewSet):
     permission_classes = (permissions.IsAuthenticated,)
 
     def _memberships(self, user):
-        memberships = ClientMembership.objects.select_related("client").filter(
+        from .services.billing import client_portal_entitled
+        memberships = list(ClientMembership.objects.select_related("client").filter(
             user=user, is_active=True, client__status=ClientAccount.Status.ACTIVE
-        )
-        if not memberships.exists():
-            raise PermissionDenied("An active client membership is required.")
-        return memberships
+        ))
+        eligible = [item.pk for item in memberships if client_portal_entitled(item.client)]
+        if not eligible:
+            raise PermissionDenied("An active client membership and subscription entitlement are required.")
+        return ClientMembership.objects.filter(pk__in=eligible).select_related("client")
 
     def _ticket(self, user, ticket_id):
         memberships = self._memberships(user)
@@ -359,11 +361,16 @@ class PaymentViewSet(viewsets.ModelViewSet):
         return Response(PaymentSerializer(payment).data)
 
 
-class FinanceLedgerEntryViewSet(viewsets.ReadOnlyModelViewSet):
+class FinanceLedgerEntryViewSet(viewsets.ModelViewSet):
     queryset = FinanceLedgerEntry.objects.select_related("client", "invoice", "payment", "created_by").all()
     serializer_class = FinanceLedgerEntrySerializer
     permission_classes = (AdminWritePermission,)
-    http_method_names = ["get", "head", "options"]
+    http_method_names = ["get", "post", "head", "options"]
+
+    def perform_create(self, serializer):
+        if serializer.validated_data.get("entry_type") != FinanceLedgerEntry.EntryType.EXPENSE:
+            raise serializers.ValidationError({"entry_type": "Income entries are created by confirmed client payments."})
+        serializer.save(created_by=self.request.user)
 
 
 class DepartmentViewSet(viewsets.ModelViewSet):
