@@ -1,7 +1,7 @@
 """Read-only GitHub repository inspection for the Development Agent.
 
-The application never accepts arbitrary API URLs: requests are built only for
-api.github.com and repository identifiers parsed from github.com URLs.
+Only canonical HTTPS GitHub.com repository URLs are accepted. API requests are
+constructed against api.github.com; callers cannot provide an arbitrary host.
 """
 import base64
 import binascii
@@ -22,7 +22,7 @@ _REPOSITORY_PART = re.compile(r"^[A-Za-z0-9_.-]+$")
 
 def parse_repository_url(repository_url):
     parsed = urlparse((repository_url or "").strip())
-    if parsed.scheme != "https" or parsed.hostname != "github.com":
+    if parsed.scheme != "https" or parsed.hostname != "github.com" or parsed.port:
         raise GitHubRepositoryError("Only HTTPS GitHub.com repository URLs are supported.")
     parts = [part for part in parsed.path.strip("/").split("/") if part]
     if len(parts) != 2:
@@ -33,6 +33,16 @@ def parse_repository_url(repository_url):
     if not _REPOSITORY_PART.fullmatch(owner) or not _REPOSITORY_PART.fullmatch(repository):
         raise GitHubRepositoryError("The GitHub repository URL contains an invalid owner or repository name.")
     return owner, repository
+
+
+def _normalize_repository_path(path):
+    raw_path = (path or "").strip()
+    if "\\\\" in raw_path:
+        raise GitHubRepositoryError("The requested repository path is invalid.")
+    normalized = raw_path.strip("/")
+    if normalized and any(part in ("", ".", "..") for part in normalized.split("/")):
+        raise GitHubRepositoryError("The requested repository path is invalid.")
+    return normalized
 
 
 def _request_github(path, token=None):
@@ -72,18 +82,12 @@ def _request_github(path, token=None):
 
 def inspect_repository(repository_url, path="", token=None):
     owner, repository = parse_repository_url(repository_url)
+    normalized_path = _normalize_repository_path(path)
     encoded_owner = quote(owner, safe="")
     encoded_repository = quote(repository, safe="")
     base = f"/repos/{encoded_owner}/{encoded_repository}"
     metadata = _request_github(base, token=token)
 
-    normalized_path = (path or "").strip().strip("/")
-    if normalized_path and (
-        normalized_path.startswith(".") or
-        any(part in ("", ".", "..") for part in normalized_path.split("/")) or
-        "\\\\" in normalized_path
-    ):
-        raise GitHubRepositoryError("The requested repository path is invalid.")
     content_path = base + "/contents"
     if normalized_path:
         content_path += "/" + "/".join(quote(part, safe="") for part in normalized_path.split("/"))
