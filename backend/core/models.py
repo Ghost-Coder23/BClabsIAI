@@ -241,6 +241,170 @@ class TicketMessage(models.Model):
 
 
 
+
+class ServicePlan(models.Model):
+    class Interval(models.TextChoices):
+        MONTHLY = "monthly", "Monthly"
+        ANNUAL = "annual", "Annual"
+        ONE_TIME = "one_time", "One time"
+
+    name = models.CharField(max_length=140, unique=True)
+    description = models.TextField(blank=True)
+    billing_interval = models.CharField(max_length=12, choices=Interval.choices, default=Interval.MONTHLY)
+    price_usd = models.DecimalField(max_digits=12, decimal_places=2)
+    features = models.JSONField(default=list, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("price_usd", "name")
+
+    def __str__(self):
+        return f"{self.name} (\${self.price_usd}/{self.billing_interval})"
+
+
+class ClientSubscription(models.Model):
+    class Status(models.TextChoices):
+        TRIAL = "trial", "Trial"
+        ACTIVE = "active", "Active"
+        PAST_DUE = "past_due", "Past due"
+        SUSPENDED = "suspended", "Suspended"
+        CANCELLED = "cancelled", "Cancelled"
+
+    client = models.ForeignKey(ClientAccount, on_delete=models.CASCADE, related_name="subscriptions")
+    plan = models.ForeignKey(ServicePlan, on_delete=models.PROTECT, related_name="subscriptions")
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.TRIAL)
+    starts_at = models.DateTimeField()
+    current_period_start = models.DateTimeField()
+    current_period_end = models.DateTimeField()
+    grace_period_days = models.PositiveSmallIntegerField(default=7)
+    cancel_at_period_end = models.BooleanField(default=False)
+    notes = models.TextField(blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_client_subscriptions")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+        indexes = [models.Index(fields=("status", "current_period_end"), name="subscription_status_end_idx")]
+
+    def __str__(self):
+        return f"{self.client.name}: {self.plan.name} ({self.status})"
+
+
+class Invoice(models.Model):
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        ISSUED = "issued", "Issued"
+        PAID = "paid", "Paid"
+        OVERDUE = "overdue", "Overdue"
+        VOID = "void", "Void"
+
+    client = models.ForeignKey(ClientAccount, on_delete=models.PROTECT, related_name="invoices")
+    subscription = models.ForeignKey(ClientSubscription, null=True, blank=True, on_delete=models.SET_NULL, related_name="invoices")
+    number = models.CharField(max_length=40, unique=True, null=True, blank=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT)
+    currency = models.CharField(max_length=3, default="USD")
+    issue_date = models.DateField()
+    due_date = models.DateField()
+    subtotal = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    tax_amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    total_amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    notes = models.TextField(blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_invoices")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-issue_date", "-id")
+
+    def save(self, *args, **kwargs):
+        if not self.number:
+            super().save(*args, **kwargs)
+            self.number = f"BCL-{self.issue_date.year}-{self.pk:06d}"
+            super().save(update_fields=["number", "updated_at"])
+            return
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.number or f"Invoice #{self.pk}"
+
+
+class InvoiceLine(models.Model):
+    invoice = models.ForeignKey(Invoice, on_delete=models.CASCADE, related_name="lines")
+    description = models.CharField(max_length=220)
+    quantity = models.DecimalField(max_digits=10, decimal_places=2, default=1)
+    unit_price = models.DecimalField(max_digits=14, decimal_places=2)
+    line_total = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+
+    class Meta:
+        ordering = ("id",)
+
+    def save(self, *args, **kwargs):
+        self.line_total = self.quantity * self.unit_price
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.description
+
+
+class Payment(models.Model):
+    class Method(models.TextChoices):
+        BANK_TRANSFER = "bank_transfer", "Bank transfer"
+        MOBILE_MONEY = "mobile_money", "Mobile money"
+        CASH = "cash", "Cash"
+        CARD = "card", "Card"
+        OTHER = "other", "Other"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        CONFIRMED = "confirmed", "Confirmed"
+        FAILED = "failed", "Failed"
+        REFUNDED = "refunded", "Refunded"
+
+    invoice = models.ForeignKey(Invoice, on_delete=models.PROTECT, related_name="payments")
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    method = models.CharField(max_length=16, choices=Method.choices, default=Method.BANK_TRANSFER)
+    reference = models.CharField(max_length=140, blank=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    received_at = models.DateTimeField(null=True, blank=True)
+    received_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="recorded_client_payments")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+
+    def __str__(self):
+        return f"{self.invoice.number}: {self.amount} {self.invoice.currency}"
+
+
+class FinanceLedgerEntry(models.Model):
+    class EntryType(models.TextChoices):
+        INCOME = "income", "Income"
+        EXPENSE = "expense", "Expense"
+
+    entry_type = models.CharField(max_length=8, choices=EntryType.choices)
+    category = models.CharField(max_length=80)
+    description = models.CharField(max_length=220)
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    currency = models.CharField(max_length=3, default="USD")
+    entry_date = models.DateField()
+    client = models.ForeignKey(ClientAccount, null=True, blank=True, on_delete=models.SET_NULL, related_name="ledger_entries")
+    invoice = models.ForeignKey(Invoice, null=True, blank=True, on_delete=models.SET_NULL, related_name="ledger_entries")
+    payment = models.OneToOneField(Payment, null=True, blank=True, on_delete=models.SET_NULL, related_name="ledger_entry")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_finance_entries")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-entry_date", "-id")
+        indexes = [models.Index(fields=("entry_date", "entry_type"), name="ledger_date_type_idx")]
+
+    def __str__(self):
+        return f"{self.get_entry_type_display()}: {self.description} ({self.amount} {self.currency})"
+
+
+
 class BudgetPolicy(models.Model):
     """Company-wide AI spend guardrails, configured by the Chairman."""
 
