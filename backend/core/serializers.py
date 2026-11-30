@@ -230,6 +230,7 @@ class DevelopmentWorkItemEventSerializer(serializers.ModelSerializer):
 
 class DevelopmentWorkItemSerializer(serializers.ModelSerializer):
     project_name = serializers.CharField(source="project.name", read_only=True)
+    repository_url = serializers.CharField(source="project.repository_url", read_only=True)
     requested_by_username = serializers.CharField(source="requested_by.get_username", read_only=True)
     approved_by_username = serializers.CharField(source="approved_by.get_username", read_only=True, allow_null=True)
     changed_paths = serializers.SerializerMethodField()
@@ -237,7 +238,7 @@ class DevelopmentWorkItemSerializer(serializers.ModelSerializer):
     class Meta:
         model = DevelopmentWorkItem
         fields = (
-            "id", "project", "project_name", "parent_work_item", "repair_attempt",
+            "id", "project", "project_name", "repository_url", "parent_work_item", "repair_attempt",
             "requested_by", "requested_by_username", "approved_by", "approved_by_username",
             "task_description", "base_branch", "base_commit_sha", "commit_sha", "status",
             "requested_paths", "changed_paths", "summary", "rationale", "diff_text",
