@@ -1,6 +1,6 @@
 # Controlled browser automation
 
-BC Labs AI now has a first browser-tool execution path built on Playwright. The AI plans a bounded sequence of browser actions; the backend validates the plan; the worker executes only registered tools that the agent is explicitly allowed to use.
+BC Labs AI now has a first browser-tool execution path built on Playwright. The AI selects one next browser action from live page observations; the backend validates every action; the worker executes only registered tools that the agent is explicitly allowed to use.
 
 ## Safety model
 
@@ -9,7 +9,7 @@ BC Labs AI now has a first browser-tool execution path built on Playwright. The 
 - Only HTTPS navigation and network requests to an exact allowlisted domain or one of its subdomains are accepted. IP-literal URLs, HTTP, file URLs, credentials in URLs, and arbitrary JavaScript are rejected. Add any required ERP authentication or asset/CDN hostnames to the allowlist; unlisted subresources are blocked too.
 - Each agent must have explicit \`allowed_tools\` entries such as \`browser.navigate\` and \`browser.extract_text\`.
 - The browser tool registry has a fixed schema. It does not expose shell, arbitrary JavaScript, arbitrary CSS selectors, file uploads, or downloads.
-- Navigation, waiting, text extraction and screenshots are read-only. Click, fill, select and keyboard actions are treated as potentially state-changing and require Chairman approval before Playwright executes them.
+- Navigation, waiting, text extraction and screenshots are read-only. Click, fill, select and keyboard actions are treated as potentially state-changing. The first such action pauses the workflow for Chairman approval; approval is scoped to that workflow.
 - Every plan and result is attached to the existing AgentExecution record and its audit timeline.
 - Browser screenshots are stored in the configured evidence directory, not committed to Git.
 
