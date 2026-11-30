@@ -216,3 +216,31 @@
 .browser-evidence-link:hover{text-decoration:underline}
 
 .agent-edit-button{padding:6px 10px;font-size:9px}
+
+
+.github-inspector{margin:18px 0 22px}
+.github-inspector .registry-toolbar{align-items:flex-start}
+.github-inspector-path{display:flex;align-items:end;gap:9px;padding:0 22px 16px}
+.github-inspector-path label{display:block;min-width:100%;margin-bottom:-2px;color:#687286;font-size:10px;font-weight:700}
+.github-inspector-path input{flex:1;min-width:0;border:1px solid #dfe3eb;border-radius:8px;padding:10px 12px;color:#30394a;font:inherit;font-size:11px}
+.github-inspector-path{display:grid;grid-template-columns:minmax(0,1fr) auto}
+.github-inspector-path label{grid-column:1/-1}
+.github-inspector-result{margin:0 22px 20px;border:1px solid #e8eaf0;border-radius:9px;overflow:hidden}
+.github-inspector-meta,.github-inspector-location{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 13px;background:#fafbfe;border-bottom:1px solid #e8eaf0}
+.github-inspector-meta b,.github-inspector-meta span{display:block}
+.github-inspector-meta b{color:#354055;font-size:11px}
+.github-inspector-meta span,.github-inspector-meta a,.github-inspector-location span{color:#858e9e;font-size:9px}
+.github-inspector-meta a{color:#675db9;text-decoration:none}
+.github-inspector-location{background:#fff}
+.github-inspector-location .secondary-button{padding:5px 8px;font-size:9px}
+.github-inspector-entries{padding:5px 13px}
+.github-inspector-entry{display:flex;align-items:center;gap:9px;width:100%;padding:10px 3px;border:0;border-bottom:1px solid #f0f1f5;background:transparent;color:#586277;text-align:left;cursor:pointer}
+.github-inspector-entry:hover{background:#fafbfe}
+.github-inspector-entry span{flex:1;font-size:10px}
+.github-inspector-entry small{color:#9aa1ae;font-size:9px}
+.github-inspector-entries>p{color:#8992a1;font-size:10px}
+.github-inspector-file{padding:12px}
+.github-inspector-file>div{display:flex;justify-content:space-between;gap:10px;color:#596276;font-size:9px}
+.github-inspector-file>div span{color:#939baa}
+.github-inspector-file pre{max-height:420px;overflow:auto;margin:10px 0 0;padding:13px;border-radius:7px;background:#171b26;color:#d9e0ef;font:10px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre;tab-size:4}
+@media(max-width:650px){.github-inspector .registry-toolbar{flex-direction:column}.github-inspector-path{padding:0 12px 14px}.github-inspector-result{margin:0 12px 14px}.github-inspector-meta,.github-inspector-file>div{align-items:flex-start;flex-direction:column}}
