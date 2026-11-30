@@ -1206,7 +1206,7 @@ class ProjectManagementTests(TestCase):
             username="project-manager", email="pm@example.test", password="pm-test-password"
         )
         self.project = Project.objects.create(name="Delivery Project", created_by=self.staff)
-        self.task = Task.objects.create(project=self.project, title="Implement onboarding")
+        self.task = Task.objects.create(project=self.project, title="Implement onboarding", created_by=self.staff)
         self.api = APIClient()
         self.api.force_authenticate(user=self.staff)
 
