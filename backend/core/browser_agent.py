@@ -93,7 +93,7 @@ def execute_browser_agent_task(celery_task, execution):
             ) and not execution.approved_by_id:
                 raise BrowserToolError("Chairman approval is required before these browser actions can run.")
 
-        results = run_browser_plan(plan, execution.pk)
+        results = run_browser_plan(plan, execution.pk, execution.task.project_id)
         for item in results:
             step_failed = item.get("status") == "failed"
             record_execution_event(
