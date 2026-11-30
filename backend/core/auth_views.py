@@ -12,8 +12,9 @@ def _session_user_payload(user):
         is_active=True, client__status="active"
     ).select_related("client")
     clients = [
-        {"id": item.client_id, "name": item.client.name, "slug": item.client.slug, "role": item.role}
-        for item in memberships if client_portal_entitled(item.client)
+        {"id": item.client_id, "name": item.client.name, "slug": item.client.slug,
+         "role": item.role, "has_access": client_portal_entitled(item.client)}
+        for item in memberships
     ]
     return {
         "username": user.get_username(),
@@ -45,7 +46,7 @@ def session_login(request):
     user = authenticate(request, username=username, password=password)
     if user is None or not user.is_active:
         return JsonResponse({"detail": "Invalid credentials or insufficient access."}, status=401)
-    if not user.is_staff and not _session_user_payload(user)["client_accounts"]:
+    if not user.is_staff and not user.client_memberships.filter(is_active=True, client__status="active").exists():
         return JsonResponse({"detail": "Invalid credentials or insufficient access."}, status=401)
 
     login(request, user)
@@ -67,7 +68,7 @@ def session_logout(request):
 def session_me(request):
     if not request.user.is_authenticated:
         return JsonResponse({"authenticated": False}, status=401)
-    if not request.user.is_staff and not _session_user_payload(request.user)["client_accounts"]:
+    if not request.user.is_staff and not request.user.client_memberships.filter(is_active=True, client__status="active").exists():
         return JsonResponse({"authenticated": False}, status=401)
     return JsonResponse({
         "authenticated": True,
