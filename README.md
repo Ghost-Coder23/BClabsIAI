@@ -81,3 +81,8 @@ The internal Sales CRM tracks leads and converts Won opportunities into client a
 ### Finance and subscriptions
 
 Staff can define service plans, manage client subscriptions with configurable grace periods, issue invoices, record and confirm payments, and track an income/expense ledger. Confirmed payments are posted atomically to the ledger; suspended clients retain billing access while project and support access is paused. Payment gateway integration, automated recurring collections, invoice PDFs and full double-entry accounting remain future work. See docs/BILLING_FINANCE.md.
+
+
+### Marketing campaign studio
+
+Staff can draft email, WhatsApp, social and website campaigns, prepare message content, select CRM leads or client accounts as recipients, and track campaign records. Outbound delivery is intentionally disabled until real channel connectors, consent controls and delivery receipts are integrated. See docs/MARKETING_OPERATIONS.md.
