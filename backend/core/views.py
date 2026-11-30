@@ -194,6 +194,8 @@ class AgentExecutionViewSet(viewsets.ModelViewSet):
             try:
                 execute_agent_task.delay(execution.pk)
             except Exception:
+                from .services.budget_controls import settle_execution_budget
+                settle_execution_budget(execution, succeeded=False)
                 execution.status = AgentExecution.Status.FAILED
                 execution.error_message = "The background worker is unavailable. Start the Celery worker and try again."
                 execution.finished_at = timezone.now()
@@ -246,6 +248,8 @@ class AgentExecutionViewSet(viewsets.ModelViewSet):
         try:
             execute_agent_task.delay(execution.pk)
         except Exception:
+            from .services.budget_controls import settle_execution_budget
+            settle_execution_budget(execution, succeeded=False)
             execution.status = AgentExecution.Status.FAILED
             execution.error_message = "The background worker is unavailable. Start the Celery worker and try again."
             execution.finished_at = timezone.now()
