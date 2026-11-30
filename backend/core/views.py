@@ -267,9 +267,9 @@ class ClientPortalViewSet(viewsets.ViewSet):
         )
         return Response(SupportTicketSerializer(ticket).data, status=201)
 
-    @action(detail=True, methods=["get", "post"])
-    def messages(self, request, pk=None):
-        ticket = self._ticket(request.user, pk)
+    @action(detail=False, methods=["get", "post"], url_path=r"tickets/(?P<ticket_id>[^/.]+)/messages")
+    def messages(self, request, ticket_id=None):
+        ticket = self._ticket(request.user, ticket_id)
         if request.method == "GET":
             messages = ticket.messages.filter(is_internal=False).select_related("author")
             return Response(TicketMessageSerializer(messages, many=True).data)
