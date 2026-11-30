@@ -35,6 +35,24 @@ class ProjectSerializer(serializers.ModelSerializer):
         return value
 
 
+class BudgetReservationSerializer(serializers.ModelSerializer):
+    project_name = serializers.CharField(source="project.name", read_only=True)
+    agent_name = serializers.CharField(source="execution.agent.name", read_only=True)
+    execution_status = serializers.CharField(source="execution.status", read_only=True)
+
+    class Meta:
+        model = BudgetReservation
+        fields = ("id", "project", "project_name", "execution", "execution_status", "agent_name",
+                  "reserved_amount_usd", "estimated_usage_usd", "actual_cost_usd", "status",
+                  "created_at", "settled_at")
+        read_only_fields = fields
+
+
+class BudgetReconciliationSerializer(serializers.Serializer):
+    actual_cost_usd = serializers.DecimalField(max_digits=14, decimal_places=8, min_value=0)
+    note = serializers.CharField(max_length=500, required=False, allow_blank=True)
+
+
 class BudgetPolicySerializer(serializers.ModelSerializer):
     class Meta:
         model = BudgetPolicy
