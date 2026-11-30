@@ -17,7 +17,7 @@ from core.services.github_development import (
 
 class DevelopmentPathSafetyTests(SimpleTestCase):
     def test_blocks_secret_and_infrastructure_paths(self):
-        for path in (".env", "config/private.pem", ".github/workflows/release.yml", "deploy/prod.py", "node_modules/pkg/index.js", "frontend/package-lock.json", "backend/uv.lock"):
+        for path in (".env", "config/private.pem", ".github/workflows/release.yml", "deploy/prod.py", "node_modules/pkg/index.js", "frontend/package-lock.json", "backend/uv.lock", "docker-compose.yml", "backend/config/settings.py"):
             with self.subTest(path=path):
                 self.assertTrue(_blocked(path))
 
