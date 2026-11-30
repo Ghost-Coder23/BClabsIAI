@@ -18,8 +18,8 @@ export default function LoginPage() {
     setLoading(true);
     setError("");
     try {
-      await signIn(username, password);
-      router.replace("/");
+      const session = await signIn(username, password);
+      router.replace(session.user.is_staff ? "/" : "/portal");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to sign in. Please try again.");
     } finally {
@@ -41,9 +41,9 @@ export default function LoginPage() {
     <section className="auth-form-side">
       <div className="auth-form-wrap">
         <div className="auth-mobile-brand"><div className="brand-mark"><Command size={21}/></div><b>BC LABS AI</b></div>
-        <div className="auth-form-eyebrow"><LockKeyhole size={14}/> SECURE EXECUTIVE ACCESS</div>
+        <div className="auth-form-eyebrow"><LockKeyhole size={14}/> SECURE WORKSPACE ACCESS</div>
         <h2>Welcome back.</h2>
-        <p className="auth-subtitle">Sign in to access your command centre.</p>
+        <p className="auth-subtitle">Sign in to access your BC Labs workspace or client portal.</p>
         <form className="auth-form" onSubmit={handleSubmit}>
           <label htmlFor="username">Username</label>
           <input id="username" autoComplete="username" value={username} onChange={(e)=>setUsername(e.target.value)} placeholder="Your Chairman username" required/>
@@ -52,8 +52,8 @@ export default function LoginPage() {
           {error && <div className="auth-error" role="alert">{error}</div>}
           <button className="auth-submit" disabled={loading}>{loading?"Signing in…":"Sign in securely"} <ArrowRight size={17}/></button>
         </form>
-        <div className="auth-security-note"><ShieldCheck size={16}/><span>Protected executive access. Authorized BC Labs staff only.</span></div>
-        <div className="auth-help">Need access? Create your Chairman account through the secure server setup.</div>
+        <div className="auth-security-note"><ShieldCheck size={16}/><span>Protected access for authorized BC Labs staff and registered client members.</span></div>
+        <div className="auth-help">Need access? Ask your BC Labs account administrator to invite you.</div>
       </div>
       <div className="auth-copyright">© 2026 BC Labs AI <span>PRIVATE OPERATIONS PLATFORM</span></div>
     </section>
