@@ -287,6 +287,9 @@ def monitor_development_ci(self, work_item_id):
     try:
         result = inspect_development_ci(item)
     except DevelopmentAgentError as exc:
+        transient = "could not reach github" in str(exc).lower() or "rate limit" in str(exc).lower()
+        if transient and self.request.retries < self.max_retries:
+            raise self.retry(exc=exc)
         item.ci_status = "unavailable"
         item.ci_summary = str(exc)[:2000]
         item.ci_checked_at = timezone.now()
@@ -318,6 +321,13 @@ def monitor_development_ci(self, work_item_id):
     )
     if item.repair_attempt >= 2:
         record_development_event(item, "repair_limit_reached", "The automatic repair proposal limit was reached.")
+        return item.ci_status
+
+    if not result.get("failed_jobs") and not result.get("failure_context"):
+        record_development_event(
+            item, "repair_not_created",
+            "CI failed but no actionable failed-job diagnostics were available for a safe repair proposal.",
+        )
         return item.ci_status
 
     changed_paths = [
