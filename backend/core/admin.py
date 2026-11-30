@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import AIModel, AIProvider, Agent, AgentExecution, BudgetPolicy, BudgetReservation, ClientAccount, ClientMembership, CRMLead, Department, Project, SupportTicket, Task, TicketMessage
+from .models import AIModel, AIProvider, Agent, AgentExecution, BudgetPolicy, BudgetReservation, ClientAccount, ClientMembership, ClientSubscription, CRMLead, Department, FinanceLedgerEntry, Invoice, InvoiceLine, Payment, Project, ServicePlan, SupportTicket, Task, TicketMessage
 
 
 @admin.register(Department)
@@ -114,3 +114,48 @@ class SupportTicketAdmin(admin.ModelAdmin):
     search_fields = ("subject", "description", "client__name")
     inlines = (TicketMessageInline,)
     readonly_fields = ("created_at", "updated_at", "last_response_at")
+
+
+@admin.register(ServicePlan)
+class ServicePlanAdmin(admin.ModelAdmin):
+    list_display = ("name", "billing_interval", "price_usd", "is_active")
+    list_filter = ("billing_interval", "is_active")
+    search_fields = ("name", "description")
+
+
+@admin.register(ClientSubscription)
+class ClientSubscriptionAdmin(admin.ModelAdmin):
+    list_display = ("client", "plan", "status", "current_period_end", "grace_period_days", "cancel_at_period_end")
+    list_filter = ("status", "plan")
+    search_fields = ("client__name", "plan__name")
+    readonly_fields = ("created_at", "updated_at")
+
+
+class InvoiceLineInline(admin.TabularInline):
+    model = InvoiceLine
+    extra = 0
+
+
+@admin.register(Invoice)
+class InvoiceAdmin(admin.ModelAdmin):
+    list_display = ("number", "client", "status", "issue_date", "due_date", "total_amount", "currency")
+    list_filter = ("status", "currency", "issue_date")
+    search_fields = ("number", "client__name")
+    inlines = (InvoiceLineInline,)
+    readonly_fields = ("number", "subtotal", "total_amount", "created_at", "updated_at")
+
+
+@admin.register(Payment)
+class PaymentAdmin(admin.ModelAdmin):
+    list_display = ("invoice", "amount", "method", "status", "reference", "received_at", "received_by")
+    list_filter = ("status", "method", "received_at")
+    search_fields = ("invoice__number", "reference", "invoice__client__name")
+    readonly_fields = ("received_at", "received_by", "created_at")
+
+
+@admin.register(FinanceLedgerEntry)
+class FinanceLedgerEntryAdmin(admin.ModelAdmin):
+    list_display = ("entry_date", "entry_type", "category", "description", "amount", "currency", "client")
+    list_filter = ("entry_type", "category", "currency", "entry_date")
+    search_fields = ("description", "client__name", "invoice__number")
+    readonly_fields = ("created_by", "created_at", "payment")
