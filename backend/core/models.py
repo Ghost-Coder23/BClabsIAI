@@ -190,6 +190,76 @@ class CRMLead(models.Model):
         return f"{self.company_name} — {self.get_stage_display()}"
 
 
+
+class MarketingCampaign(models.Model):
+    class Channel(models.TextChoices):
+        EMAIL = "email", "Email"
+        WHATSAPP = "whatsapp", "WhatsApp"
+        LINKEDIN = "linkedin", "LinkedIn"
+        FACEBOOK = "facebook", "Facebook"
+        WEBSITE = "website", "Website"
+        OTHER = "other", "Other"
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        SCHEDULED = "scheduled", "Scheduled"
+        ACTIVE = "active", "Active"
+        PAUSED = "paused", "Paused"
+        COMPLETED = "completed", "Completed"
+        ARCHIVED = "archived", "Archived"
+
+    name = models.CharField(max_length=180)
+    channel = models.CharField(max_length=16, choices=Channel.choices, default=Channel.EMAIL)
+    objective = models.CharField(max_length=180, blank=True)
+    audience_criteria = models.JSONField(default=dict, blank=True)
+    subject = models.CharField(max_length=220, blank=True)
+    message_body = models.TextField(blank=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT)
+    planned_budget_usd = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    actual_spend_usd = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    starts_at = models.DateTimeField(null=True, blank=True)
+    ends_at = models.DateTimeField(null=True, blank=True)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="owned_marketing_campaigns")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-updated_at", "-created_at")
+
+    def __str__(self):
+        return self.name
+
+
+class CampaignRecipient(models.Model):
+    class Status(models.TextChoices):
+        SELECTED = "selected", "Selected"
+        QUEUED = "queued", "Queued"
+        SENT = "sent", "Sent"
+        DELIVERED = "delivered", "Delivered"
+        OPENED = "opened", "Opened"
+        CLICKED = "clicked", "Clicked"
+        REPLIED = "replied", "Replied"
+        BOUNCED = "bounced", "Bounced"
+        FAILED = "failed", "Failed"
+
+    campaign = models.ForeignKey(MarketingCampaign, on_delete=models.CASCADE, related_name="recipients")
+    lead = models.ForeignKey(CRMLead, null=True, blank=True, on_delete=models.CASCADE, related_name="campaign_recipients")
+    client = models.ForeignKey(ClientAccount, null=True, blank=True, on_delete=models.CASCADE, related_name="campaign_recipients")
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.SELECTED)
+    external_reference = models.CharField(max_length=180, blank=True)
+    last_activity_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+
+    def __str__(self):
+        target = self.lead.company_name if self.lead_id else self.client.name if self.client_id else "Unknown"
+        return f"{self.campaign.name} → {target}"
+
+
+
+
 class SupportTicket(models.Model):
     class Status(models.TextChoices):
         OPEN = "open", "Open"
