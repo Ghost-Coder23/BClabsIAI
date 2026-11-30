@@ -11,8 +11,8 @@ from rest_framework import permissions, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
 
-from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, BrowserProfile, Department, Project, Task
-from .serializers import AIModelSerializer, AIProviderSerializer, AgentExecutionEventSerializer, AgentExecutionSerializer, AgentSerializer, BrowserProfileSerializer, DepartmentSerializer, ProjectSerializer, TaskSerializer
+from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, BrowserProfile, Department, DevelopmentWorkItem, Project, Task
+from .serializers import AIModelSerializer, AIProviderSerializer, AgentExecutionEventSerializer, AgentExecutionSerializer, AgentSerializer, BrowserProfileSerializer, DepartmentSerializer, DevelopmentWorkItemEventSerializer, DevelopmentWorkItemSerializer, ProjectSerializer, TaskSerializer
 from .audit import record_execution_event
 
 
@@ -343,3 +343,94 @@ def usage_summary(request):
         "by_model": by_model,
         "by_agent": by_agent,
     })
+
+
+
+class DevelopmentWorkItemViewSet(viewsets.ReadOnlyModelViewSet):
+    queryset = DevelopmentWorkItem.objects.select_related(
+        "project", "requested_by", "approved_by"
+    ).all()
+    serializer_class = DevelopmentWorkItemSerializer
+    permission_classes = (AdminWritePermission,)
+    http_method_names = ["get", "post", "head", "options"]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        project_id = self.request.query_params.get("project")
+        if project_id:
+            queryset = queryset.filter(project_id=project_id)
+        return queryset
+
+    def create(self, request, *args, **kwargs):
+        project_id = request.data.get("project")
+        description = str(request.data.get("task_description", "")).strip()
+        paths = request.data.get("requested_paths", [])
+        if not project_id or len(description) < 12 or len(description) > 5000:
+            return Response({"detail": "A project and a task description of 12–5000 characters are required."}, status=400)
+        if not isinstance(paths, list) or len(paths) > 6 or any(not isinstance(path, str) or len(path) > 300 for path in paths):
+            return Response({"detail": "requested_paths must be a list of up to six repository paths."}, status=400)
+        try:
+            project = Project.objects.get(pk=project_id)
+        except (Project.DoesNotExist, ValueError, TypeError):
+            return Response({"detail": "Project not found."}, status=404)
+        if not project.repository_url:
+            return Response({"detail": "Configure a GitHub repository URL before requesting code changes."}, status=400)
+        item = DevelopmentWorkItem.objects.create(
+            project=project,
+            requested_by=request.user,
+            task_description=description,
+            requested_paths=paths,
+            status=DevelopmentWorkItem.Status.QUEUED,
+        )
+        from .audit import record_development_event
+        record_development_event(item, "queued", "Chairman submitted a development task for AI analysis.", actor=request.user)
+        from .tasks import generate_development_proposal
+        try:
+            generate_development_proposal.delay(item.pk)
+        except Exception:
+            item.status = DevelopmentWorkItem.Status.FAILED
+            item.error_message = "The background worker is unavailable. Start Celery and try again."
+            item.save(update_fields=["status", "error_message", "updated_at"])
+            record_development_event(item, "failed", item.error_message, actor=request.user)
+            return Response(DevelopmentWorkItemSerializer(item).data, status=503)
+        return Response(DevelopmentWorkItemSerializer(item).data, status=202)
+
+    @action(detail=True, methods=["post"])
+    def approve(self, request, pk=None):
+        item = self.get_object()
+        if item.status != DevelopmentWorkItem.Status.PROPOSED:
+            return Response({"detail": "Only a proposed change set can be approved."}, status=400)
+        item.approved_by = request.user
+        item.approved_at = timezone.now()
+        item.status = DevelopmentWorkItem.Status.APPROVED
+        item.save(update_fields=["approved_by", "approved_at", "status", "updated_at"])
+        from .audit import record_development_event
+        record_development_event(item, "approved", "Chairman approved this exact proposed diff for commit to main.", actor=request.user,
+                                 details={"base_commit_sha": item.base_commit_sha, "changed_paths": [entry.get("path") for entry in item.patch_files]})
+        from .tasks import apply_development_proposal
+        try:
+            apply_development_proposal.delay(item.pk)
+        except Exception:
+            item.status = DevelopmentWorkItem.Status.FAILED
+            item.error_message = "The worker is unavailable; approved changes were not committed."
+            item.save(update_fields=["status", "error_message", "updated_at"])
+            record_development_event(item, "failed", item.error_message, actor=request.user)
+            return Response(DevelopmentWorkItemSerializer(item).data, status=503)
+        return Response(DevelopmentWorkItemSerializer(item).data, status=202)
+
+    @action(detail=True, methods=["post"])
+    def reject(self, request, pk=None):
+        item = self.get_object()
+        if item.status != DevelopmentWorkItem.Status.PROPOSED:
+            return Response({"detail": "Only a proposed change set can be rejected."}, status=400)
+        item.status = DevelopmentWorkItem.Status.REJECTED
+        item.save(update_fields=["status", "updated_at"])
+        from .audit import record_development_event
+        record_development_event(item, "rejected", "Chairman rejected the proposed source changes.", actor=request.user)
+        return Response(DevelopmentWorkItemSerializer(item).data)
+
+    @action(detail=True, methods=["get"])
+    def events(self, request, pk=None):
+        item = self.get_object()
+        events = item.events.select_related("actor").all()
+        return Response(DevelopmentWorkItemEventSerializer(events, many=True).data)
