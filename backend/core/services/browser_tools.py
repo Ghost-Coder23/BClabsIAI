@@ -119,41 +119,54 @@ def parse_browser_plan(response, allowed_tools):
     return validate_browser_plan(plan, allowed_tools)
 
 
-def run_browser_plan(plan, execution_id, project_id=None, start_url=None, step_offset=0):
-    from playwright.sync_api import sync_playwright
+class BrowserSession:
+    """One Playwright context kept alive while an adaptive workflow is replanned."""
 
-    profile = None
-    storage_state = None
-    target = next((action.get("url") for action in plan.get("actions", []) if action.get("tool") == "browser.navigate"), None) or start_url
-    if project_id and target:
-        target_host = (urlparse(target).hostname or "").lower().rstrip(".")
-        profile = next(
-            (
-                candidate for candidate in BrowserProfile.objects.filter(
-                    project_id=project_id, is_active=True
-                ).order_by("-updated_at")
-                if (urlparse(candidate.base_url).hostname or "").lower().rstrip(".") == target_host
-            ),
-            None,
-        )
-        if profile and profile.storage_state_encrypted:
-            try:
-                storage_state = json.loads(decrypt_api_key(profile.storage_state_encrypted))
-            except (AIKeyEncryptionError, json.JSONDecodeError) as exc:
-                raise BrowserToolError("The selected browser profile session cannot be decrypted. Check the server encryption key.") from exc
+    def __init__(self, execution_id, project_id=None, target_url=None, start_url=None):
+        self.execution_id = execution_id
+        self.project_id = project_id
+        self.target_url = target_url or start_url
+        self.start_url = start_url
+        self.manager = None
+        self.playwright = None
+        self.browser = None
+        self.context = None
+        self.page = None
+        self.profile = None
+        self.blocked_navigations = []
 
-    evidence_dir = Path(settings.BROWSER_EVIDENCE_DIR)
-    evidence_dir.mkdir(parents=True, exist_ok=True)
-    results = []
-    blocked_navigations = []
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(headless=True, args=["--no-sandbox"])
+    def __enter__(self):
+        from playwright.sync_api import sync_playwright
+
+        self.manager = sync_playwright()
+        self.playwright = self.manager.__enter__()
+        self.browser = self.playwright.chromium.launch(headless=True, args=["--no-sandbox"])
         context_options = {}
-        if storage_state is not None:
-            context_options["storage_state"] = storage_state
-        context = browser.new_context(**context_options)
-        page = context.new_page()
-        page.set_default_timeout(settings.BROWSER_ACTION_TIMEOUT_MS)
+        if self.project_id and self.target_url:
+            target_host = (urlparse(self.target_url).hostname or "").lower().rstrip(".")
+            self.profile = next(
+                (
+                    candidate for candidate in BrowserProfile.objects.filter(
+                        project_id=self.project_id, is_active=True
+                    ).order_by("-updated_at")
+                    if (urlparse(candidate.base_url).hostname or "").lower().rstrip(".") == target_host
+                ),
+                None,
+            )
+            if self.profile and self.profile.storage_state_encrypted:
+                try:
+                    context_options["storage_state"] = json.loads(
+                        decrypt_api_key(self.profile.storage_state_encrypted)
+                    )
+                except (AIKeyEncryptionError, json.JSONDecodeError) as exc:
+                    self.close()
+                    raise BrowserToolError(
+                        "The selected browser profile session cannot be decrypted. Check the server encryption key."
+                    ) from exc
+
+        self.context = self.browser.new_context(**context_options)
+        self.page = self.context.new_page()
+        self.page.set_default_timeout(settings.BROWSER_ACTION_TIMEOUT_MS)
 
         def guard_navigation(route):
             request = route.request
@@ -163,92 +176,118 @@ def run_browser_plan(plan, execution_id, project_id=None, start_url=None, step_o
                 if request.is_navigation_request():
                     frame = request.frame
                     if frame == frame.page.main_frame:
-                        blocked_navigations.append(request.url)
+                        self.blocked_navigations.append(request.url)
                 route.abort()
                 return
             route.continue_()
 
-        context.route("**/*", guard_navigation)
+        self.context.route("**/*", guard_navigation)
+        if self.start_url:
+            validate_navigation_url(self.start_url)
+            response = self.page.goto(self.start_url, wait_until="domcontentloaded", timeout=30000)
+            if response and response.status >= 400:
+                raise BrowserToolError(f"Resume navigation returned HTTP {response.status}.")
+            if self.blocked_navigations:
+                raise BrowserToolError("A navigation to a domain outside the allowlist was blocked while resuming.")
+            validate_navigation_url(self.page.url)
+        return self
+
+    def execute(self, action, step_number):
+        tool = action["tool"]
+        detail = {"step": step_number, "tool": tool, "status": "completed"}
         try:
-            if start_url:
-                validate_navigation_url(start_url)
-                blocked_before_resume = len(blocked_navigations)
-                response = page.goto(start_url, wait_until="domcontentloaded", timeout=30000)
+            blocked_before = len(self.blocked_navigations)
+            if tool == "browser.navigate":
+                response = self.page.goto(action["url"], wait_until="domcontentloaded", timeout=30000)
                 if response and response.status >= 400:
-                    raise BrowserToolError(f"Resume navigation returned HTTP {response.status}.")
-                if len(blocked_navigations) > blocked_before_resume:
-                    raise BrowserToolError("A navigation to a domain outside the allowlist was blocked while resuming.")
-                validate_navigation_url(page.url)
-            for index, action in enumerate(plan["actions"], start=1):
-                step_number = index + step_offset
-                tool = action["tool"]
-                detail = {"step": step_number, "tool": tool, "status": "completed"}
+                    raise BrowserToolError(f"Navigation returned HTTP {response.status}.")
+                validate_navigation_url(self.page.url)
+                detail["url"] = self.page.url
+                detail["title"] = self.page.title()[:200]
+            elif tool == "browser.click":
+                locator = self.page.get_by_text(action["text"], exact=True) if action.get("text") else self.page.get_by_role(action["role"], name=action["name"])
+                matches = locator.count()
+                if matches != 1:
+                    raise BrowserToolError(f"Click target must match exactly one element; found {matches}.")
+                locator.click()
+            elif tool == "browser.fill":
+                locator = self.page.get_by_label(action["label"]) if action.get("label") else self.page.get_by_placeholder(action["placeholder"])
+                matches = locator.count()
+                if matches != 1:
+                    raise BrowserToolError(f"Fill target must match exactly one field; found {matches}.")
+                locator.fill(action["value"])
+            elif tool == "browser.select":
+                locator = self.page.get_by_label(action["label"])
+                matches = locator.count()
+                if matches != 1:
+                    raise BrowserToolError(f"Select target must match exactly one field; found {matches}.")
+                locator.select_option(label=action["value"])
+            elif tool == "browser.press":
+                self.page.keyboard.press(action["key"])
+            elif tool == "browser.wait":
+                self.page.wait_for_timeout(action.get("milliseconds", 500))
+            elif tool == "browser.extract_text":
+                detail["text"] = self.page.locator("body").inner_text()[:settings.BROWSER_MAX_TEXT_CHARS]
+                detail["url"] = self.page.url
+            elif tool == "browser.screenshot":
+                evidence_dir = Path(settings.BROWSER_EVIDENCE_DIR)
+                evidence_dir.mkdir(parents=True, exist_ok=True)
+                image_path = evidence_dir / f"execution-{self.execution_id}-step-{step_number}.png"
+                self.page.screenshot(path=str(image_path), full_page=True)
+                detail["evidence_path"] = str(image_path)
+            elif tool == "browser.print_pdf":
+                evidence_dir = Path(settings.BROWSER_EVIDENCE_DIR)
+                evidence_dir.mkdir(parents=True, exist_ok=True)
+                pdf_path = evidence_dir / f"execution-{self.execution_id}-step-{step_number}.pdf"
+                self.page.pdf(path=str(pdf_path), format="A4", print_background=True)
+                detail["evidence_path"] = str(pdf_path)
+            if len(self.blocked_navigations) > blocked_before:
+                raise BrowserToolError("A navigation to a domain outside the allowlist was blocked.")
+            detail["current_url"] = self.page.url
+            detail["page_title"] = self.page.title()[:200]
+            detail["observation"] = self.page.locator("body").inner_text()[:settings.BROWSER_MAX_TEXT_CHARS]
+        except Exception as exc:
+            detail["status"] = "failed"
+            detail["error"] = str(exc)[:500]
+        return detail
+
+    def close(self):
+        if self.context is not None:
+            if self.profile:
                 try:
-                    blocked_before = len(blocked_navigations)
-                    if tool == "browser.navigate":
-                        response = page.goto(action["url"], wait_until="domcontentloaded", timeout=30000)
-                        if response and response.status >= 400:
-                            raise BrowserToolError(f"Navigation returned HTTP {response.status}.")
-                        validate_navigation_url(page.url)
-                        detail["url"] = page.url
-                        detail["title"] = page.title()[:200]
-                    elif tool == "browser.click":
-                        locator = page.get_by_text(action["text"], exact=True) if action.get("text") else page.get_by_role(action["role"], name=action["name"])
-                        matches = locator.count()
-                        if matches != 1:
-                            raise BrowserToolError(f"Click target must match exactly one element; found {matches}.")
-                        locator.click()
-                    elif tool == "browser.fill":
-                        locator = page.get_by_label(action["label"]) if action.get("label") else page.get_by_placeholder(action["placeholder"])
-                        matches = locator.count()
-                        if matches != 1:
-                            raise BrowserToolError(f"Fill target must match exactly one field; found {matches}.")
-                        locator.fill(action["value"])
-                    elif tool == "browser.select":
-                        locator = page.get_by_label(action["label"])
-                        matches = locator.count()
-                        if matches != 1:
-                            raise BrowserToolError(f"Select target must match exactly one field; found {matches}.")
-                        locator.select_option(label=action["value"])
-                    elif tool == "browser.press":
-                        page.keyboard.press(action["key"])
-                    elif tool == "browser.wait":
-                        page.wait_for_timeout(action.get("milliseconds", 500))
-                    elif tool == "browser.extract_text":
-                        detail["text"] = page.locator("body").inner_text()[:settings.BROWSER_MAX_TEXT_CHARS]
-                        detail["url"] = page.url
-                    elif tool == "browser.screenshot":
-                        image_path = evidence_dir / f"execution-{execution_id}-step-{step_number}.png"
-                        page.screenshot(path=str(image_path), full_page=True)
-                        detail["evidence_path"] = str(image_path)
-                    elif tool == "browser.print_pdf":
-                        pdf_path = evidence_dir / f"execution-{execution_id}-step-{step_number}.pdf"
-                        page.pdf(path=str(pdf_path), format="A4", print_background=True)
-                        detail["evidence_path"] = str(pdf_path)
-                    if len(blocked_navigations) > blocked_before:
-                        raise BrowserToolError("A navigation to a domain outside the allowlist was blocked.")
-                    detail["current_url"] = page.url
-                    detail["page_title"] = page.title()[:200]
-                    detail["observation"] = page.locator("body").inner_text()[:settings.BROWSER_MAX_TEXT_CHARS]
-                    results.append(detail)
-                except Exception as exc:
-                    detail["status"] = "failed"
-                    detail["error"] = str(exc)[:500]
-                    results.append(detail)
-                    break
-        finally:
-            if profile:
-                try:
-                    latest_state = context.storage_state()
-                    profile.storage_state_encrypted = encrypt_api_key(json.dumps(latest_state, separators=(",", ":")))
-                    profile.save(update_fields=["storage_state_encrypted", "updated_at"])
+                    latest_state = self.context.storage_state()
+                    self.profile.storage_state_encrypted = encrypt_api_key(
+                        json.dumps(latest_state, separators=(",", ":"))
+                    )
+                    self.profile.save(update_fields=["storage_state_encrypted", "updated_at"])
                 except AIKeyEncryptionError as exc:
-                    results.append({
-                        "step": len(results) + 1,
-                        "tool": "browser.profile_persist",
-                        "status": "failed",
-                        "error": str(exc)[:500],
-                    })
-            context.close()
-            browser.close()
+                    # Do not leak the encrypted session or any cookie values.
+                    raise BrowserToolError("The browser profile session could not be saved securely.") from exc
+            self.context.close()
+            self.context = None
+        if self.browser is not None:
+            self.browser.close()
+            self.browser = None
+        if self.manager is not None:
+            self.manager.__exit__(None, None, None)
+            self.manager = None
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        self.close()
+        return False
+
+
+def run_browser_plan(plan, execution_id, project_id=None, start_url=None, step_offset=0):
+    """Execute a bounded static plan through the same session runtime used by adaptive workflows."""
+    target_url = next(
+        (action.get("url") for action in plan.get("actions", []) if action.get("tool") == "browser.navigate"),
+        None,
+    ) or start_url
+    results = []
+    with BrowserSession(execution_id, project_id, target_url=target_url, start_url=start_url) as session:
+        for index, action in enumerate(plan["actions"], start=1):
+            item = session.execute(action, index + step_offset)
+            results.append(item)
+            if item.get("status") == "failed":
+                break
     return results
