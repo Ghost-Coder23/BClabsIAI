@@ -299,3 +299,23 @@
 .development-ci-status.ci-failure{color:#b44d3d}
 .development-ci-status.ci-unavailable{color:#a27a3c}
 .development-ci-status a{color:#6559bd;text-decoration:none}
+
+
+.portal-ticket-layout{display:grid;grid-template-columns:minmax(220px,32%) 1fr;min-height:340px}
+.portal-ticket-list{border-right:1px solid #eceef3;padding:10px;display:grid;align-content:start;gap:7px}
+.portal-ticket{display:grid;gap:5px;text-align:left;padding:11px;border:1px solid #eceef3;border-radius:8px;background:#fff;color:#4a5264;cursor:pointer}
+.portal-ticket b{font-size:11px;font-weight:650}
+.portal-ticket span{font-size:9px;color:#8b92a1}
+.portal-ticket.active{border-color:#aaa1f0;background:#f7f6ff}
+.portal-ticket-conversation{display:flex;flex-direction:column;min-width:0;min-height:340px}
+.portal-conversation-heading{display:flex;justify-content:space-between;gap:12px;padding:14px 16px;border-bottom:1px solid #eceef3;font-size:11px}
+.portal-conversation-heading span{color:#8b92a1;text-transform:capitalize}
+.portal-message-list{display:grid;align-content:start;gap:10px;padding:14px 16px;flex:1;max-height:360px;overflow:auto}
+.portal-message{padding:11px;border:1px solid #eceef3;border-radius:8px;background:#fff}
+.portal-message>div{display:flex;justify-content:space-between;gap:12px;font-size:10px}
+.portal-message small{color:#969cab;font-size:9px}
+.portal-message p{margin:8px 0 0;color:#5e6678;font-size:11px;line-height:1.6;white-space:pre-wrap}
+.portal-reply{display:flex;gap:8px;padding:12px 14px;border-top:1px solid #eceef3}
+.portal-reply input{flex:1;min-width:0;padding:10px 11px;border:1px solid #e6e8ef;border-radius:7px;font:11px 'DM Sans',sans-serif}
+.portal-reply .primary-button{white-space:nowrap}
+@media(max-width:760px){.portal-ticket-layout{grid-template-columns:1fr}.portal-ticket-list{border-right:0;border-bottom:1px solid #eceef3;max-height:220px;overflow:auto}.portal-reply{flex-wrap:wrap}.portal-reply .primary-button{width:100%;justify-content:center}}
