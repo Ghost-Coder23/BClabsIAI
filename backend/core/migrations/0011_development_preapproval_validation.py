@@ -3,7 +3,7 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-    dependencies = [("core", "0010_development_ci_monitoring")]
+    dependencies = [("core", "0011_browser_profiles")]
 
     operations = [
         migrations.AddField(
