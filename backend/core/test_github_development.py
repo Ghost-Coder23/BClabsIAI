@@ -17,13 +17,14 @@ from core.services.github_development import (
 
 class DevelopmentPathSafetyTests(SimpleTestCase):
     def test_blocks_secret_and_infrastructure_paths(self):
-        for path in (".env", "config/private.pem", ".github/workflows/release.yml", "deploy/prod.py", "node_modules/pkg/index.js"):
+        for path in (".env", "config/private.pem", ".github/workflows/release.yml", "deploy/prod.py", "node_modules/pkg/index.js", "frontend/package-lock.json", "backend/uv.lock"):
             with self.subTest(path=path):
                 self.assertTrue(_blocked(path))
 
     def test_allows_application_source_paths(self):
         self.assertFalse(_blocked("backend/core/views.py"))
         self.assertFalse(_blocked("frontend/app/page.tsx"))
+        self.assertFalse(_blocked("backend/requirements.txt"))
 
     def test_rejects_invalid_model_json(self):
         with self.assertRaises(DevelopmentAgentError):
