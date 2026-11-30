@@ -8,7 +8,7 @@ import os
 from cryptography.fernet import Fernet
 from rest_framework.test import APIClient
 
-from .models import AIModel, AIProvider, Agent, AgentExecution, BudgetPolicy, BudgetReservation, ClientAccount, ClientMembership, ClientSubscription, CRMLead, Department, FinanceLedgerEntry, Invoice, InvoiceLine, Payment, Project, ServicePlan, SupportTicket, Task, TicketMessage
+from .models import AIModel, AIProvider, Agent, AgentExecution, BudgetPolicy, BudgetReservation, ClientAccount, ClientMembership, ClientSubscription, CRMLead, Department, FinanceLedgerEntry, Invoice, InvoiceLine, MarketingCampaign, CampaignRecipient, Payment, Project, ServicePlan, SupportTicket, Task, TicketMessage
 from .services.key_vault import decrypt_api_key, encrypt_api_key
 
 
@@ -1132,3 +1132,68 @@ class BillingAndSubscriptionTests(TestCase):
         self.assertEqual([row["id"] for row in billing.data], [invoice.id])
         self.assertEqual(projects.status_code, 403)
         self.assertEqual(tickets.status_code, 403)
+
+
+class MarketingCampaignTests(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.staff = user_model.objects.create_superuser(
+            username="marketing-staff", email="marketing@example.test", password="marketing-test-password"
+        )
+        self.client_user = user_model.objects.create_user(username="marketing-client", password="marketing-client-password")
+        self.account = ClientAccount.objects.create(name="Marketing Client", created_by=self.staff)
+        ClientMembership.objects.create(client=self.account, user=self.client_user)
+        self.lead = CRMLead.objects.create(
+            company_name="Marketing Prospect", email="prospect@example.test", owner=self.staff
+        )
+        self.api = APIClient()
+        self.api.force_authenticate(user=self.staff)
+
+    def test_staff_can_create_campaign_and_select_lead_and_client_recipients(self):
+        campaign_response = self.api.post(
+            "/api/marketing/campaigns/",
+            {
+                "name": "Q4 School ERP Outreach",
+                "channel": "email",
+                "objective": "Book product demonstrations",
+                "subject": "Improve school administration",
+                "message_body": "A campaign draft, not a sent message.",
+                "planned_budget_usd": "100.00",
+            },
+            format="json",
+        )
+        self.assertEqual(campaign_response.status_code, 201)
+        campaign_id = campaign_response.data["id"]
+        lead_recipient = self.api.post(
+            "/api/marketing/recipients/",
+            {"campaign": campaign_id, "lead": self.lead.id, "status": "selected"},
+            format="json",
+        )
+        client_recipient = self.api.post(
+            "/api/marketing/recipients/",
+            {"campaign": campaign_id, "client": self.account.id, "status": "selected"},
+            format="json",
+        )
+        self.assertEqual(lead_recipient.status_code, 201)
+        self.assertEqual(client_recipient.status_code, 201)
+        campaign = self.api.get("/api/marketing/campaigns/")
+        self.assertEqual(campaign.data[0]["recipient_count"], 2)
+
+    def test_campaign_recipient_must_reference_exactly_one_target(self):
+        campaign = MarketingCampaign.objects.create(name="Audience validation", owner=self.staff)
+        no_target = self.api.post(
+            "/api/marketing/recipients/", {"campaign": campaign.id}, format="json"
+        )
+        both_targets = self.api.post(
+            "/api/marketing/recipients/",
+            {"campaign": campaign.id, "lead": self.lead.id, "client": self.account.id},
+            format="json",
+        )
+        self.assertEqual(no_target.status_code, 400)
+        self.assertEqual(both_targets.status_code, 400)
+
+    def test_client_user_cannot_access_campaign_or_recipient_management(self):
+        client_api = APIClient()
+        client_api.force_authenticate(user=self.client_user)
+        self.assertEqual(client_api.get("/api/marketing/campaigns/").status_code, 403)
+        self.assertEqual(client_api.get("/api/marketing/recipients/").status_code, 403)
