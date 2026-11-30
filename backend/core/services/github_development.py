@@ -284,3 +284,104 @@ def apply_approved_proposal(work_item):
     work_item.applied_at = timezone.now()
     work_item.save(update_fields=["status", "commit_sha", "error_message", "applied_at", "updated_at"])
     return work_item
+
+
+def _download_job_logs(owner, repository, api, job_id):
+    import io
+    import zipfile
+    token = os.environ.get("GITHUB_TOKEN", "").strip()
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "BC-Labs-AI-Development-Agent"}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    request = Request("https://api.github.com" + api + "/actions/jobs/" + str(job_id) + "/logs", headers=headers)
+    try:
+        with urlopen(request, timeout=30) as response:
+            archive_bytes = response.read(10_000_001)
+        if len(archive_bytes) > 10_000_000:
+            return "Job logs exceeded the 10 MB inspection limit."
+        excerpts = []
+        with zipfile.ZipFile(io.BytesIO(archive_bytes)) as archive:
+            for name in archive.namelist()[:20]:
+                if not name.lower().endswith((".txt", ".log")):
+                    continue
+                raw = archive.read(name)
+                text = raw.decode("utf-8", errors="replace")
+                safe_lines = []
+                for line in text.splitlines():
+                    lowered = line.lower()
+                    if any(marker in lowered for marker in ("authorization: bearer", "ghp_", "github_pat_", "sk-or-v1-", "-----begin private key")):
+                        continue
+                    safe_lines.append(line)
+                excerpt = "\n".join(safe_lines)[-10000:]
+                if excerpt:
+                    excerpts.append("LOG: " + name + "\n" + excerpt)
+        return "\n\n".join(excerpts)[-18000:] or "GitHub returned no readable text logs."
+    except Exception:
+        return "Failed job logs could not be downloaded. Review the GitHub Actions run manually."
+
+
+def inspect_development_ci(work_item):
+    from django.utils import timezone
+
+    if not work_item.commit_sha:
+        raise DevelopmentAgentError("A committed development change is required before CI can be checked.")
+    owner, repository, api = _base(work_item.project.repository_url)
+    runs_result = _github(owner, repository, api + "/actions/runs?head_sha=" + work_item.commit_sha + "&per_page=10")
+    runs = runs_result.get("workflow_runs", []) if isinstance(runs_result, dict) else []
+    run = next((
+        item for item in runs
+        if item.get("head_sha") == work_item.commit_sha
+        and item.get("head_branch") == "main"
+        and item.get("event") == "push"
+    ), None)
+    work_item.ci_checked_at = timezone.now()
+    if not run:
+        work_item.ci_status = "pending"
+        work_item.ci_summary = "Waiting for the main-branch CI workflow to start."
+        work_item.save(update_fields=["ci_status", "ci_summary", "ci_checked_at", "updated_at"])
+        return {"state": "pending", "summary": work_item.ci_summary}
+    work_item.ci_run_id = run.get("id")
+    work_item.ci_run_url = run.get("html_url", "")
+    work_item.ci_conclusion = run.get("conclusion") or ""
+    if run.get("status") != "completed":
+        work_item.ci_status = "pending"
+        work_item.ci_summary = "GitHub Actions is " + str(run.get("status", "running")) + "."
+        work_item.save(update_fields=[
+            "ci_status", "ci_run_id", "ci_run_url", "ci_conclusion",
+            "ci_summary", "ci_checked_at", "updated_at",
+        ])
+        return {"state": "pending", "summary": work_item.ci_summary}
+    conclusion = run.get("conclusion") or "unknown"
+    if conclusion == "success":
+        work_item.ci_status = "success"
+        work_item.ci_summary = "All reported GitHub Actions jobs completed successfully."
+        work_item.save(update_fields=[
+            "ci_status", "ci_run_id", "ci_run_url", "ci_conclusion",
+            "ci_summary", "ci_checked_at", "updated_at",
+        ])
+        return {"state": "success", "summary": work_item.ci_summary, "run_url": work_item.ci_run_url}
+
+    work_item.ci_status = "failure"
+    jobs_result = _github(owner, repository, api + "/actions/runs/" + str(run.get("id")) + "/jobs?per_page=100")
+    jobs = jobs_result.get("jobs", []) if isinstance(jobs_result, dict) else []
+    failed_jobs = [job for job in jobs if job.get("conclusion") not in (None, "success", "skipped")]
+    excerpts = []
+    for job in failed_jobs[:3]:
+        excerpts.append("FAILED JOB: " + str(job.get("name", "unknown")) + " (" + str(job.get("conclusion")) + ")")
+        if job.get("id"):
+            excerpts.append(_download_job_logs(owner, repository, api, job["id"]))
+    summary = "GitHub Actions concluded: " + conclusion + "."
+    if failed_jobs:
+        summary += " Failed jobs: " + ", ".join(str(job.get("name", "unknown")) for job in failed_jobs[:5]) + "."
+    work_item.ci_summary = summary
+    work_item.save(update_fields=[
+        "ci_status", "ci_run_id", "ci_run_url", "ci_conclusion",
+        "ci_summary", "ci_checked_at", "updated_at",
+    ])
+    return {
+        "state": "failure",
+        "summary": summary,
+        "run_url": work_item.ci_run_url,
+        "failure_context": "\n\n".join(excerpts)[-18000:],
+        "failed_jobs": [str(job.get("name", "unknown")) for job in failed_jobs[:5]],
+    }
