@@ -191,6 +191,53 @@ class CRMLead(models.Model):
 
 
 
+
+class ProjectMilestone(models.Model):
+    class Status(models.TextChoices):
+        PLANNED = "planned", "Planned"
+        IN_PROGRESS = "in_progress", "In progress"
+        BLOCKED = "blocked", "Blocked"
+        COMPLETED = "completed", "Completed"
+
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="milestones")
+    title = models.CharField(max_length=180)
+    description = models.TextField(blank=True)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PLANNED)
+    start_date = models.DateField(null=True, blank=True)
+    due_date = models.DateField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="owned_project_milestones")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_project_milestones")
+    sort_order = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("sort_order", "due_date", "id")
+
+    def __str__(self):
+        return f"{self.project.name}: {self.title}"
+
+
+class TimeEntry(models.Model):
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="time_entries")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="time_entries")
+    entry_date = models.DateField()
+    hours = models.DecimalField(max_digits=6, decimal_places=2)
+    description = models.CharField(max_length=220, blank=True)
+    billable = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-entry_date", "-created_at")
+        indexes = [models.Index(fields=("task", "entry_date"), name="time_entry_task_date_idx")]
+
+    def __str__(self):
+        return f"{self.task.title}: {self.hours}h by {self.user.get_username()}"
+
+
+
+
 class MarketingCampaign(models.Model):
     class Channel(models.TextChoices):
         EMAIL = "email", "Email"
