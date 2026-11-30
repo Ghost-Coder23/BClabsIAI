@@ -185,6 +185,7 @@ def generate_development_proposal(work_item_id):
                      "provider": item.provider, "model": item.model,
                      "base_commit_sha": item.base_commit_sha},
         )
+        start_isolated_development_validation.delay(item.pk)
         return item.status
     except Exception as exc:
         item.refresh_from_db()
@@ -196,6 +197,89 @@ def generate_development_proposal(work_item_id):
         return item.status
 
 
+
+
+@shared_task(bind=True, max_retries=20, default_retry_delay=30)
+def start_isolated_development_validation(self, work_item_id):
+    from .models import DevelopmentWorkItem
+    from .audit import record_development_event
+    from .services.github_development import start_isolated_validation
+
+    item = DevelopmentWorkItem.objects.select_related("project").get(pk=work_item_id)
+    if item.status != DevelopmentWorkItem.Status.PROPOSED or item.validation_status in ("success", "failure", "unavailable"):
+        return item.validation_status
+    try:
+        if not item.validation_branch:
+            item = start_isolated_validation(item)
+            record_development_event(
+                item, "validation_started",
+                "A temporary validation ref was created from the reviewed base commit. main was not modified.",
+                details={"branch": item.validation_branch, "commit_sha": item.validation_commit_sha},
+            )
+        monitor_isolated_development_validation.delay(item.pk)
+        return item.validation_status
+    except Exception as exc:
+        item.validation_status = "unavailable"
+        item.validation_summary = str(exc)[:2000]
+        item.save(update_fields=["validation_status", "validation_summary", "updated_at"])
+        record_development_event(
+            item, "validation_unavailable",
+            "Isolated validation could not be started; approval remains blocked.",
+            details={"error": str(exc)[:500]},
+        )
+        return item.validation_status
+
+
+@shared_task(bind=True, max_retries=20, default_retry_delay=30)
+def monitor_isolated_development_validation(self, work_item_id):
+    from .models import DevelopmentWorkItem
+    from .audit import record_development_event
+    from .services.github_development import DevelopmentAgentError, inspect_isolated_validation
+
+    item = DevelopmentWorkItem.objects.select_related("project").get(pk=work_item_id)
+    if item.status != DevelopmentWorkItem.Status.PROPOSED or item.validation_status in ("success", "failure", "unavailable"):
+        return item.validation_status
+    try:
+        result = inspect_isolated_validation(item)
+    except DevelopmentAgentError as exc:
+        transient = "could not reach github" in str(exc).lower() or "rate limit" in str(exc).lower()
+        if transient and self.request.retries < self.max_retries:
+            raise self.retry(exc=exc)
+        item.validation_status = "unavailable"
+        item.validation_summary = str(exc)[:2000]
+        item.save(update_fields=["validation_status", "validation_summary", "updated_at"])
+        record_development_event(
+            item, "validation_unavailable",
+            "Isolated validation status could not be verified. Approval remains blocked.",
+            details={"error": str(exc)[:500]},
+        )
+        return item.validation_status
+
+    if result["state"] == "pending":
+        if self.request.retries < self.max_retries:
+            raise self.retry()
+        item.validation_status = "unavailable"
+        item.validation_summary = "No completed isolated CI result was found after repeated checks. Approval remains blocked."
+        item.save(update_fields=["validation_status", "validation_summary", "updated_at"])
+        record_development_event(item, "validation_unavailable", item.validation_summary)
+        return item.validation_status
+
+    if result["state"] == "success":
+        record_development_event(
+            item, "validation_passed",
+            "Isolated backend and frontend checks passed. Chairman approval is now enabled.",
+            details={"run_id": item.validation_run_id, "run_url": item.validation_run_url},
+        )
+        return item.validation_status
+
+    record_development_event(
+        item, "validation_failed",
+        "Isolated CI failed. The proposal cannot be approved until a new validated proposal is generated.",
+        details={"run_id": item.validation_run_id, "run_url": item.validation_run_url,
+                 "summary": result.get("summary", ""), "failed_jobs": result.get("failed_jobs", []),
+                 "failure_context": result.get("failure_context", "")[:8000]},
+    )
+    return item.validation_status
 @shared_task
 def apply_development_proposal(work_item_id):
     from .models import DevelopmentWorkItem
