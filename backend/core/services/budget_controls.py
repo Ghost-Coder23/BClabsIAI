@@ -110,7 +110,9 @@ def authorize_model_request(execution, model_record, system_prompt, user_prompt)
     if not policy.enabled:
         return policy.max_output_tokens
     if execution is None:
-        raise BudgetLimitExceeded("An execution context is required while AI budget enforcement is enabled.")
+        if model_record is not None and model_record.pricing_status == "free":
+            return policy.max_output_tokens
+        raise BudgetLimitExceeded("A budget-reserved execution is required for paid or unpriced model requests.")
     reservation = BudgetReservation.objects.select_for_update().filter(
         execution=execution, status=BudgetReservation.Status.ACTIVE
     ).first()
