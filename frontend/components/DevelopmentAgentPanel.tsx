@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { Check, ChevronDown, ChevronUp, Code2, GitCommit, Loader2, RefreshCw, ShieldCheck, Sparkles, X } from "lucide-react";
 import { apiRequest } from "@/lib/api";
 
