@@ -8,7 +8,6 @@ from ..models import BrowserProfile
 from .key_vault import AIKeyEncryptionError, decrypt_api_key, encrypt_api_key
 
 from django.conf import settings
-from django.utils import timezone
 
 
 READ_ONLY_TOOLS = {
