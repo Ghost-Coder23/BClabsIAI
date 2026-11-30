@@ -383,8 +383,9 @@ class DevelopmentWorkerTaskTests(TestCase):
             requested_paths=["frontend/app/page.tsx"],
         )
 
+    @patch("core.tasks.start_isolated_development_validation.delay")
     @patch("core.services.github_development.generate_proposal")
-    def test_generation_worker_stores_proposal_and_audit_event(self, mocked_generate):
+    def test_generation_worker_stores_proposal_and_audit_event(self, mocked_generate, mocked_validation):
         def finish_proposal(item):
             item.status = DevelopmentWorkItem.Status.PROPOSED
             item.summary = "Project workspace improved"
@@ -399,6 +400,7 @@ class DevelopmentWorkerTaskTests(TestCase):
         self.assertEqual(result, DevelopmentWorkItem.Status.PROPOSED)
         self.assertEqual(self.item.status, DevelopmentWorkItem.Status.PROPOSED)
         self.assertTrue(self.item.events.filter(event_type="proposed").exists())
+        mocked_validation.assert_called_once_with(self.item.pk)
 
     @patch("core.services.github_development.generate_proposal", side_effect=Exception("AI provider unavailable"))
     def test_generation_worker_records_failure(self, mocked_generate):
