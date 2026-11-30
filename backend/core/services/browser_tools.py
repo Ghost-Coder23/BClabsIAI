@@ -119,7 +119,7 @@ def parse_browser_plan(response, allowed_tools):
     return validate_browser_plan(plan, allowed_tools)
 
 
-def run_browser_plan(plan, execution_id, project_id=None, start_url=None):
+def run_browser_plan(plan, execution_id, project_id=None, start_url=None, step_offset=0):
     from playwright.sync_api import sync_playwright
 
     profile = None
@@ -176,8 +176,9 @@ def run_browser_plan(plan, execution_id, project_id=None, start_url=None):
                 if response and response.status >= 400:
                     raise BrowserToolError(f"Resume navigation returned HTTP {response.status}.")
             for index, action in enumerate(plan["actions"], start=1):
+                step_number = index + step_offset
                 tool = action["tool"]
-                detail = {"step": index, "tool": tool, "status": "completed"}
+                detail = {"step": step_number, "tool": tool, "status": "completed"}
                 try:
                     blocked_before = len(blocked_navigations)
                     if tool == "browser.navigate":
@@ -203,11 +204,11 @@ def run_browser_plan(plan, execution_id, project_id=None, start_url=None):
                         detail["text"] = page.locator("body").inner_text()[:settings.BROWSER_MAX_TEXT_CHARS]
                         detail["url"] = page.url
                     elif tool == "browser.screenshot":
-                        image_path = evidence_dir / f"execution-{execution_id}-step-{index}.png"
+                        image_path = evidence_dir / f"execution-{execution_id}-step-{step_number}.png"
                         page.screenshot(path=str(image_path), full_page=True)
                         detail["evidence_path"] = str(image_path)
                     elif tool == "browser.print_pdf":
-                        pdf_path = evidence_dir / f"execution-{execution_id}-step-{index}.pdf"
+                        pdf_path = evidence_dir / f"execution-{execution_id}-step-{step_number}.pdf"
                         page.pdf(path=str(pdf_path), format="A4", print_background=True)
                         detail["evidence_path"] = str(pdf_path)
                     if len(blocked_navigations) > blocked_before:
