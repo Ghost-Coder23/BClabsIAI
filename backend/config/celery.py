@@ -15,4 +15,8 @@ app.conf.beat_schedule = {
         "task": "core.tasks.recover_stale_development_work_items",
         "schedule": 60.0,
     },
+    "sync-client-billing-statuses-hourly": {
+        "task": "core.tasks.sync_billing_statuses",
+        "schedule": 3600.0,
+    },
 }
