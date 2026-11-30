@@ -21,6 +21,13 @@ environment values consistent. Rotate the token if it is exposed.
 The current release reads `GITHUB_TOKEN` from the process environment. It does
 not yet provide a UI for managing per-project GitHub credentials.
 
+### Project workspace UI
+
+Projects with a configured repository URL show a **Repository explorer** panel on
+the project detail page. Staff can inspect the root, open folders, and preview
+UTF-8 source files. The explorer is read-only; it does not expose edit, commit,
+merge, or deployment controls.
+
 ### API
 
 Staff-only endpoint:
