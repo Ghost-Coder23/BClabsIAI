@@ -63,7 +63,7 @@ Create request body:
 ## Safety controls
 
 - Only canonical HTTPS GitHub.com repository URLs are accepted.
-- The initial writer only supports repositories whose default branch is `main`. It does not create branches or pull requests.
+- The production writer only updates `main` after Chairman approval. Before approval, the validator creates a temporary `bclabs-ai/validate/...` ref containing the proposed patch; this ref is deleted after validation completes. It is not a development branch and is never merged into main.
 - Only existing files are editable. The agent cannot add, delete or rename files in this release.
 - Maximum six files, 40 KB per source/proposed file and 150 KB total proposed content.
 - Binary, lock, minified, vendor, build and dependency paths are excluded.
@@ -96,7 +96,7 @@ Every work item has an audit timeline recording submission, analysis, proposal, 
 
 ## Automated checks
 
-The repository CI workflow runs on pushes to main and pull requests targeting main:
+The repository CI workflow runs on pushes to `main`, temporary `bclabs-ai/validate/**` refs, and pull requests targeting `main`:
 
 - Django configuration check
 - Django migration consistency check
@@ -127,10 +127,10 @@ Follow [Development Agent Verification](DEVELOPMENT_AGENT_VERIFICATION.md) for s
 
 - Filename-based automatic file selection is intentionally simple; specify paths for important tasks.
 - No repository-wide semantic index or AST-aware patching yet.
-- No isolated pre-commit test sandbox per work item yet. The current workflow commits only after explicit approval; CI runs after the commit.
+- Pre-approval validation runs in a temporary GitHub branch rather than a separate container or VM. It isolates Git history and protects `main`, but the workflow still uses GitHub-hosted runners and the repository CI definition.
 - CI repair proposals are limited to two attempts and remain approval-gated. They are scoped to the previously changed files and cannot modify tests or workflows outside that scope.
 - The Actions monitor requires a GitHub token with Actions read permission. If the token lacks that permission or no run is detected, CI status is shown as unavailable rather than assumed successful.
 - No automated rollback. If a committed change is wrong, a separate reviewed revert is required.
-- No PR/branch workflow. This release follows the existing direct-to-main preference.
+- No permanent PR/development-branch workflow. The only non-main refs are short-lived validation refs created and cleaned up automatically; approved changes are committed directly to `main`.
 - No production deployment capability.
 - A token with Contents write permission is powerful. Restrict it to this repository and protect the environment.
