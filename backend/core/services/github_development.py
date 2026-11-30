@@ -1,9 +1,3 @@
-from .github_repository import parse_repository_url
-
-class DevelopmentAgentError(Exception):
-    pass
-
-
 import base64
 import difflib
 import json
@@ -13,6 +7,11 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from .github_repository import _is_sensitive_repository_path, _normalize_repository_path, parse_repository_url
+
+
+class DevelopmentAgentError(Exception):
+    pass
+
 
 MAX_FILES = 6
 MAX_FILE_BYTES = 40000
@@ -125,7 +124,6 @@ def _snapshot(repository_url, requested_paths, task):
             raise DevelopmentAgentError("%s exceeds the 40 KB source limit." % path)
         blob = _github(owner, repository, api + "/git/blobs/" + entries[path]["sha"])
         try:
-            import base64
             original = base64.b64decode(blob.get("content", "")).decode("utf-8")
         except (ValueError, UnicodeDecodeError) as exc:
             raise DevelopmentAgentError("%s is not a UTF-8 text file." % path) from exc
