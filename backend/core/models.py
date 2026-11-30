@@ -133,6 +133,7 @@ class BudgetReservation(models.Model):
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="budget_reservations")
     reserved_amount_usd = models.DecimalField(max_digits=12, decimal_places=4)
     actual_cost_usd = models.DecimalField(max_digits=14, decimal_places=8, null=True, blank=True)
+    estimated_usage_usd = models.DecimalField(max_digits=14, decimal_places=8, default=0)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.ACTIVE)
     created_at = models.DateTimeField(auto_now_add=True)
     settled_at = models.DateTimeField(null=True, blank=True)
