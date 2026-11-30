@@ -17,7 +17,7 @@ The Development Agent turns a project task into a controlled code-change workflo
 
 ## Configuration
 
-Set \`GITHUB_TOKEN\` in the backend and Celery worker environment. Use a fine-grained personal access token restricted to the exact repositories the application needs. It requires:
+Set `GITHUB_TOKEN` in the backend and Celery worker environment. Use a fine-grained personal access token restricted to the exact repositories the application needs. It requires:
 
 - **Metadata: Read-only**
 - **Contents: Read and write** (read-only is sufficient for repository browsing and proposal generation, but not for applying approved changes)
@@ -40,30 +40,30 @@ When no paths are supplied, the first release makes a conservative filename-base
 
 Staff-only endpoints:
 
-\`\`\`http
+```http
 GET  /api/development-work-items/?project=<project_id>
 POST /api/development-work-items/
 POST /api/development-work-items/<id>/approve/
 POST /api/development-work-items/<id>/reject/
 GET  /api/development-work-items/<id>/events/
-\`\`\`
+```
 
 Create request body:
 
-\`\`\`json
+```json
 {
   "project": 12,
   "task_description": "Fix the dashboard task loading state",
   "requested_paths": ["frontend/app/projects/[id]/page.tsx"]
 }
-\`\`\`
+```
 
-\`requested_paths\` is optional. If provided, it must contain no more than six unique paths that already exist in the repository.
+`requested_paths` is optional. If provided, it must contain no more than six unique paths that already exist in the repository.
 
 ## Safety controls
 
 - Only canonical HTTPS GitHub.com repository URLs are accepted.
-- The initial writer only supports repositories whose default branch is \`main\`. It does not create branches or pull requests.
+- The initial writer only supports repositories whose default branch is `main`. It does not create branches or pull requests.
 - Only existing files are editable. The agent cannot add, delete or rename files in this release.
 - Maximum six files, 40 KB per source/proposed file and 150 KB total proposed content.
 - Binary, lock, minified, vendor, build and dependency paths are excluded.
@@ -105,7 +105,7 @@ The repository CI workflow runs on pushes to main and pull requests targeting ma
 - TypeScript type check
 - Next.js production build
 
-CI results must be inspected before treating a code change as verified. A commit being created is not proof that tests passed. The current agent records the commit SHA; automatic post-commit test-result ingestion and AI-driven repair/retest are the next integration stage.
+CI results must be inspected before treating a code change as verified. A commit being created is not proof that tests passed. The agent monitors the GitHub Actions run, stores its result and creates up to two bounded repair proposals after failures. Each repair still requires Chairman approval before a new commit.
 
 ## Operational dependencies
 
@@ -117,12 +117,12 @@ CI results must be inspected before treating a code change as verified. A commit
 - Configured AI provider/model
 - GitHub token with repository permissions
 
-Configure \`AI_DEVELOPMENT_STALE_AFTER_SECONDS\` to control the stale worker threshold (default 900 seconds). Both backend and Celery worker must use the same environment configuration.
+Configure `AI_DEVELOPMENT_STALE_AFTER_SECONDS` to control the stale worker threshold (default 900 seconds). Both backend and Celery worker must use the same environment configuration.
 
 ## Known limitations
 
 - Filename-based automatic file selection is intentionally simple; specify paths for important tasks.
-- No repository-wide semantic index, AST-aware patching or multi-step autonomous repair loop yet.
+- No repository-wide semantic index or AST-aware patching yet.
 - No isolated pre-commit test sandbox per work item yet. The current workflow commits only after explicit approval; CI runs after the commit.
 - CI repair proposals are limited to two attempts and remain approval-gated. They are scoped to the previously changed files and cannot modify tests or workflows outside that scope.
 - The Actions monitor requires a GitHub token with Actions read permission. If the token lacks that permission or no run is detected, CI status is shown as unavailable rather than assumed successful.
