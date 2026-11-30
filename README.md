@@ -61,4 +61,8 @@ The project includes the Chairman dashboard foundation, department/agent registr
 ## Getting started
 
 See [Local Development Setup](docs/LOCAL_DEVELOPMENT.md) for Docker-based instructions to run the current scaffold. For the browser execution safety model, configuration, and current limitations, read [Controlled Browser Automation](docs/CONTROLLED_BROWSER_AUTOMATION.md). For repository inspection, code proposal review and approved GitHub commits, read [GitHub Development Agent](docs/GITHUB_DEVELOPMENT_AGENT.md).
-\n\n### Isolated pre-approval validation\n\nThe Development Agent now tests each proposed patch on a temporary `bclabs-ai/validate/...` Git ref before enabling Chairman approval. The full backend and frontend CI workflow runs against that exact patch. `main` remains unchanged during validation, and temporary refs are deleted after a terminal result. Failed, unavailable, or pending validation blocks approval; the Chairman can still reject the proposal.\n
+
+
+### Isolated pre-approval validation
+
+The Development Agent now tests each proposed patch on a temporary `bclabs-ai/validate/...` Git ref before enabling Chairman approval. The full backend and frontend CI workflow runs against that exact patch. `main` remains unchanged during validation, and temporary refs are deleted after a terminal result. Failed, unavailable, or pending validation blocks approval; the Chairman can still reject the proposal.\n
