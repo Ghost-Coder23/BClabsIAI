@@ -36,7 +36,11 @@ export default function SupportPage(){
     catch(e){setError(e instanceof Error?e.message:"Could not load ticket messages.");}
   }
   useEffect(()=>{apiRequest<{user:{is_staff:boolean}}>("/auth/me/").then(session=>{if(!session.user.is_staff){router.replace("/portal");return;}void load();}).catch(()=>router.replace("/login"));},[router]);
-  useEffect(()=>{if(selectedId!==null)void loadMessages(selectedId);else setMessages([]);},[selectedId]);
+  useEffect(()=>{
+    if(selectedId===null)return;
+    const timer=window.setTimeout(()=>{void loadMessages(selectedId);},0);
+    return ()=>window.clearTimeout(timer);
+  },[selectedId]);
 
   async function updateTicket(ticket:Ticket,field:"status"|"priority",value:string){
     try{await apiRequest("/support/tickets/"+ticket.id+"/",{method:"PATCH",body:JSON.stringify({[field]:value})});await load();}
