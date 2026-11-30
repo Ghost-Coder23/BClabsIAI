@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, Department, Project, Task
+from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, BrowserProfile, Department, Project, Task
 
 
 class DepartmentSerializer(serializers.ModelSerializer):
@@ -154,3 +154,65 @@ class AIModelSerializer(serializers.ModelSerializer):
         if provider and not provider.is_active:
             raise serializers.ValidationError({"provider": "Activate the provider before adding models."})
         return attrs
+
+
+class BrowserProfileSerializer(serializers.ModelSerializer):
+    storage_state = serializers.JSONField(write_only=True, required=False)
+    has_session = serializers.SerializerMethodField()
+
+    class Meta:
+        model = BrowserProfile
+        fields = (
+            "id", "project", "project_name", "name", "base_url", "storage_state",
+            "has_session", "is_active", "created_by", "created_at", "updated_at",
+        )
+        read_only_fields = ("id", "project_name", "has_session", "created_by", "created_at", "updated_at")
+
+    project_name = serializers.CharField(source="project.name", read_only=True)
+
+    def get_has_session(self, obj):
+        return bool(obj.storage_state_encrypted)
+
+    def validate_base_url(self, value):
+        from .services.browser_tools import BrowserToolError, validate_navigation_url
+        try:
+            validate_navigation_url(value)
+        except BrowserToolError as exc:
+            raise serializers.ValidationError(str(exc)) from exc
+        return value.rstrip("/")
+
+    def validate_storage_state(self, value):
+        import json
+        from rest_framework.exceptions import ValidationError
+        if not isinstance(value, dict):
+            raise ValidationError("Browser storage state must be a JSON object.")
+        if not isinstance(value.get("cookies", []), list) or not isinstance(value.get("origins", []), list):
+            raise ValidationError("Storage state must contain cookies and origins arrays.")
+        if len(json.dumps(value)) > 2_000_000:
+            raise ValidationError("Browser storage state must be no larger than 2 MB.")
+        return value
+
+    def create(self, validated_data):
+        import json
+        from .services.key_vault import AIKeyEncryptionError, encrypt_api_key
+        state = validated_data.pop("storage_state", None)
+        if state is not None:
+            try:
+                validated_data["storage_state_encrypted"] = encrypt_api_key(json.dumps(state, separators=(",", ":")))
+            except AIKeyEncryptionError as exc:
+                raise serializers.ValidationError({"storage_state": str(exc)}) from exc
+        return BrowserProfile.objects.create(**validated_data)
+
+    def update(self, instance, validated_data):
+        import json
+        from .services.key_vault import AIKeyEncryptionError, encrypt_api_key
+        state = validated_data.pop("storage_state", None)
+        if state is not None:
+            try:
+                instance.storage_state_encrypted = encrypt_api_key(json.dumps(state, separators=(",", ":")))
+            except AIKeyEncryptionError as exc:
+                raise serializers.ValidationError({"storage_state": str(exc)}) from exc
+        for field, value in validated_data.items():
+            setattr(instance, field, value)
+        instance.save()
+        return instance
