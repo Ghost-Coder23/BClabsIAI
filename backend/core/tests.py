@@ -1123,7 +1123,7 @@ class BillingAndSubscriptionTests(TestCase):
         client_api = APIClient()
         response = client_api.post("/api/auth/login/", {"username": "billing-client", "password": "billing-client-password"}, format="json")
         self.assertEqual(response.status_code, 200)
-        self.assertFalse(response.data["user"]["client_accounts"][0]["has_access"])
+        self.assertFalse(response.json()["user"]["client_accounts"][0]["has_access"])
         client_api.force_authenticate(user=self.client_user)
         billing = client_api.get("/api/portal/invoices/")
         projects = client_api.get("/api/portal/projects/")
