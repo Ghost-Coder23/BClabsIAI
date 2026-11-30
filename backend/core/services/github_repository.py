@@ -22,8 +22,13 @@ _REPOSITORY_PART = re.compile(r"^[A-Za-z0-9_.-]+$")
 
 def parse_repository_url(repository_url):
     parsed = urlparse((repository_url or "").strip())
-    if parsed.scheme != "https" or parsed.hostname != "github.com" or parsed.port:
-        raise GitHubRepositoryError("Only HTTPS GitHub.com repository URLs are supported.")
+    if (
+        parsed.scheme != "https"
+        or parsed.netloc.lower() != "github.com"
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise GitHubRepositoryError("Only canonical HTTPS GitHub.com repository URLs are supported.")
     parts = [part for part in parsed.path.strip("/").split("/") if part]
     if len(parts) != 2:
         raise GitHubRepositoryError("Enter a repository URL in the form https://github.com/owner/repository.")
