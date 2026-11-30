@@ -143,6 +143,8 @@ def execute_browser_agent_task(celery_task, execution):
                 "actions": [],
                 "requires_approval": False,
             }
+        if plan.get("in_progress_action"):
+            raise BrowserToolError("A previous browser action was interrupted and may already have changed the ERP. Automatic replay is blocked. Inspect the ERP record before submitting a new execution.")
         observation = plan.get("last_observation", "")
         deadline = time.monotonic() + getattr(settings, "BROWSER_MAX_EXECUTION_SECONDS", 180)
         max_actions = settings.BROWSER_MAX_ACTIONS
@@ -204,6 +206,10 @@ def execute_browser_agent_task(celery_task, execution):
                 "actions": [action],
                 "requires_approval": action["tool"] in {"browser.click", "browser.fill", "browser.select", "browser.press"},
             }
+            plan["in_progress_action"] = {"tool": action["tool"], "step": plan.get("action_count", 0) + 1, "started_at": timezone.now().isoformat()}
+            execution.tool_plan = plan
+            execution.approved_by = None
+            execution.save(update_fields=["tool_plan", "approved_by", "updated_at"])
             result = run_browser_plan(
                 one_action_plan,
                 execution.pk,
@@ -225,6 +231,7 @@ def execute_browser_agent_task(celery_task, execution):
                 execution.save(update_fields=["tool_results", "updated_at"])
                 raise BrowserToolError(item.get("error") or f"{action['tool']} failed.")
 
+            plan.pop("in_progress_action", None)
             plan["action_count"] = plan.get("action_count", 0) + 1
             plan["current_url"] = item.get("current_url") or item.get("url") or plan.get("current_url", "")
             observation = item.get("observation") or item.get("text") or ""
