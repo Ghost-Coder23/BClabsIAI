@@ -234,3 +234,25 @@ class BrowserExecutionFlowTests(TestCase):
         self.assertEqual(len(execution.tool_results), 1)
         self.assertEqual(execution.events.filter(event_type=AgentExecutionEvent.EventType.TOOL_COMPLETED).count(), 1)
         run_browser.assert_called_once()
+
+    @override_settings(BROWSER_ALLOWED_DOMAINS=["erp.example.com"])
+    @patch("core.browser_agent.generate_agent_response")
+    @patch("core.browser_agent.run_browser_plan")
+    def test_adaptive_workflow_reports_missing_input_without_claiming_success(self, run_browser, generate):
+        from .tasks import execute_agent_task
+
+        usage = {"prompt_tokens": 5, "completion_tokens": 6, "total_tokens": 11,
+                 "usage_reported": True, "estimated_cost_usd": "0", "latency_ms": 10,
+                 "routing_reason": "test"}
+        generate.return_value = (
+            '{"done":true,"outcome":"needs_input","message":"Please provide the vendor and item details."}',
+            "test-model", "Test Provider", usage,
+        )
+        execution = self.create_browser_execution()
+        result = execute_agent_task.run(execution.id)
+        execution.refresh_from_db()
+        self.assertEqual(result, AgentExecution.Status.FAILED)
+        self.assertTrue(execution.tool_plan["needs_input"])
+        self.assertIn("needs your input", execution.output_text)
+        self.assertNotEqual(execution.status, AgentExecution.Status.SUCCEEDED)
+        run_browser.assert_not_called()
