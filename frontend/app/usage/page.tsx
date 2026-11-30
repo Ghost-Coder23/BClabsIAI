@@ -7,6 +7,11 @@ import { ArrowLeft, Activity, Coins, Cpu, Gauge, RefreshCw, ShieldCheck, Zap } f
 import { apiRequest } from "@/lib/api";
 
 type UsageRow = { provider?:string; model?:string; agent__name?:string; agent__department__name?:string; executions:number; total_tokens:number; estimated_cost_usd:string|null };
+type BudgetResponse = {
+  policy: { monthly_budget_usd:string; execution_reserve_usd:string; max_output_tokens:number; block_unpriced_models:boolean; enabled:boolean; updated_at:string };
+  usage: { enabled:boolean; monthly_budget_usd:string; execution_reserve_usd:string; max_output_tokens:number; block_unpriced_models:boolean; month_to_date_usd:string; reserved_and_unpriced_usd:string; available_usd:string };
+};
+
 type Usage = {
   totals:{executions:number;prompt_tokens:number;completion_tokens:number;total_tokens:number;estimated_cost_usd:string|null;average_latency_ms:number;cost_unavailable_executions:number;usage_unreported_executions:number};
   by_model:UsageRow[];
@@ -18,7 +23,10 @@ const number=(value:number)=>value.toLocaleString();
 
 export default function AIUsagePage(){
   const router=useRouter();
-  const [usage,setUsage]=useState<Usage|null>(null);\n  const [budget,setBudget]=useState<BudgetResponse|null>(null);\n  const [budgetSaving,setBudgetSaving]=useState(false);\n  const [budgetMessage,setBudgetMessage]=useState("");
+  const [usage,setUsage]=useState<Usage|null>(null);
+  const [budget,setBudget]=useState<BudgetResponse|null>(null);
+  const [budgetSaving,setBudgetSaving]=useState(false);
+  const [budgetMessage,setBudgetMessage]=useState("");
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState("");
   async function load(){
