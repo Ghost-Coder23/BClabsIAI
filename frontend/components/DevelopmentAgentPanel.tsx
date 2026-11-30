@@ -70,7 +70,7 @@ export function DevelopmentAgentPanel({ projectId }: { projectId: number }) {
     }
   }, [projectId]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {\n    const timer = window.setTimeout(() => { void load(); }, 0);\n    return () => window.clearTimeout(timer);\n  }, [load]);
 
   useEffect(() => {
     const hasPending = items.some((item) =>
