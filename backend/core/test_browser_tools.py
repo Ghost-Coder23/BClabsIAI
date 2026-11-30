@@ -1,6 +1,6 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
@@ -127,8 +127,8 @@ class BrowserExecutionFlowTests(TestCase):
 
     @override_settings(BROWSER_ALLOWED_DOMAINS=["erp.example.com"])
     @patch("core.browser_agent.generate_agent_response")
-    @patch("core.browser_agent.run_browser_plan")
-    def test_adaptive_workflow_observes_then_pauses_for_each_write_action(self, run_browser, generate):
+    @patch("core.browser_agent.BrowserSession")
+    def test_adaptive_workflow_observes_then_pauses_for_write_authorization(self, run_session, generate):
         from .tasks import execute_agent_task
 
         usage = {"prompt_tokens": 10, "completion_tokens": 12, "total_tokens": 22,
@@ -142,14 +142,19 @@ class BrowserExecutionFlowTests(TestCase):
             ('{"done":true,"message":"The page confirms the workflow step is complete."}',
              "test-model", "Test Provider", usage),
         ]
-        run_browser.side_effect = [
-            [{"step": 1, "tool": "browser.navigate", "status": "completed",
-              "current_url": "https://erp.example.com/web", "page_title": "ERP",
-              "observation": "Purchasing dashboard. New button."}],
-            [{"step": 2, "tool": "browser.click", "status": "completed",
-              "current_url": "https://erp.example.com/web", "page_title": "ERP",
-              "observation": "New Purchase Order form."}],
-        ]
+        first_session = Mock()
+        first_session.execute.return_value = {
+            "step": 1, "tool": "browser.navigate", "status": "completed",
+            "current_url": "https://erp.example.com/web", "page_title": "ERP",
+            "observation": "Purchasing dashboard. New button.",
+        }
+        second_session = Mock()
+        second_session.execute.return_value = {
+            "step": 2, "tool": "browser.click", "status": "completed",
+            "current_url": "https://erp.example.com/web", "page_title": "ERP",
+            "observation": "New Purchase Order form.",
+        }
+        run_session.side_effect = [first_session, second_session]
         execution = self.create_browser_execution()
         result = execute_agent_task.run(execution.id)
         execution.refresh_from_db()
@@ -158,7 +163,7 @@ class BrowserExecutionFlowTests(TestCase):
         self.assertEqual(execution.tool_plan["action_count"], 1)
         self.assertEqual(len(execution.tool_results), 1)
         self.assertEqual(execution.tool_results[0]["observation"], "Purchasing dashboard. New button.")
-        self.assertEqual(run_browser.call_count, 1)
+        self.assertEqual(run_session.call_count, 1)
         self.assertIn("Purchasing dashboard", generate.call_args_list[1].kwargs["user_prompt"])
 
         with patch("core.tasks.execute_agent_task.delay") as enqueue:
@@ -173,7 +178,7 @@ class BrowserExecutionFlowTests(TestCase):
         self.assertTrue(execution.tool_plan["done"])
         self.assertEqual(execution.events.filter(event_type=AgentExecutionEvent.EventType.APPROVED).count(), 1)
         self.assertEqual(execution.events.filter(event_type=AgentExecutionEvent.EventType.TOOL_COMPLETED).count(), 2)
-        self.assertEqual(run_browser.call_count, 2)
+        self.assertEqual(run_session.call_count, 2)
 
     @override_settings(BROWSER_ALLOWED_DOMAINS=["erp.example.com"])
     def test_evidence_download_is_limited_to_files_for_that_execution(self):
@@ -208,8 +213,8 @@ class BrowserExecutionFlowTests(TestCase):
 
     @override_settings(BROWSER_ALLOWED_DOMAINS=["erp.example.com"])
     @patch("core.browser_agent.generate_agent_response")
-    @patch("core.browser_agent.run_browser_plan")
-    def test_read_only_adaptive_workflow_completes_without_write_approval(self, run_browser, generate):
+    @patch("core.browser_agent.BrowserSession")
+    def test_read_only_adaptive_workflow_completes_without_write_approval(self, run_session, generate):
         from .tasks import execute_agent_task
 
         usage = {"prompt_tokens": 10, "completion_tokens": 12, "total_tokens": 22,
@@ -221,10 +226,12 @@ class BrowserExecutionFlowTests(TestCase):
             ('{"done":true,"message":"Purchasing dashboard was inspected."}',
              "test-model", "Test Provider", usage),
         ]
-        run_browser.return_value = [
-            {"step": 1, "tool": "browser.navigate", "status": "completed",
-             "current_url": "https://erp.example.com/web", "observation": "Purchasing"}
-        ]
+        browser_session = Mock()
+        browser_session.execute.return_value = {
+            "step": 1, "tool": "browser.navigate", "status": "completed",
+            "current_url": "https://erp.example.com/web", "observation": "Purchasing"
+        }
+        run_session.return_value = browser_session
         execution = self.create_browser_execution()
         result = execute_agent_task.run(execution.id)
         execution.refresh_from_db()
@@ -233,12 +240,12 @@ class BrowserExecutionFlowTests(TestCase):
         self.assertTrue(execution.tool_plan["done"])
         self.assertEqual(len(execution.tool_results), 1)
         self.assertEqual(execution.events.filter(event_type=AgentExecutionEvent.EventType.TOOL_COMPLETED).count(), 1)
-        run_browser.assert_called_once()
+        run_session.assert_called_once()
 
     @override_settings(BROWSER_ALLOWED_DOMAINS=["erp.example.com"])
     @patch("core.browser_agent.generate_agent_response")
-    @patch("core.browser_agent.run_browser_plan")
-    def test_adaptive_workflow_reports_missing_input_without_claiming_success(self, run_browser, generate):
+    @patch("core.browser_agent.BrowserSession")
+    def test_adaptive_workflow_reports_missing_input_without_claiming_success(self, run_session, generate):
         from .tasks import execute_agent_task
 
         usage = {"prompt_tokens": 5, "completion_tokens": 6, "total_tokens": 11,
@@ -255,12 +262,12 @@ class BrowserExecutionFlowTests(TestCase):
         self.assertTrue(execution.tool_plan["needs_input"])
         self.assertIn("needs your input", execution.output_text)
         self.assertNotEqual(execution.status, AgentExecution.Status.SUCCEEDED)
-        run_browser.assert_not_called()
+        run_session.assert_not_called()
 
     @override_settings(BROWSER_ALLOWED_DOMAINS=["erp.example.com"])
     @patch("core.browser_agent.generate_agent_response")
-    @patch("core.browser_agent.run_browser_plan")
-    def test_interrupted_action_is_not_automatically_replayed(self, run_browser, generate):
+    @patch("core.browser_agent.BrowserSession")
+    def test_interrupted_action_is_not_automatically_replayed(self, run_session, generate):
         from .tasks import execute_agent_task
 
         execution = self.create_browser_execution()
