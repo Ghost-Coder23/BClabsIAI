@@ -100,6 +100,45 @@ def reserve_execution_budget(execution):
 
 
 @transaction.atomic
+def authorize_model_request(execution, model_record, system_prompt, user_prompt):
+    """Reserve a conservative per-call maximum before sending a provider request."""
+    from math import ceil
+
+    policy = BudgetPolicy.current()
+    if not policy.enabled:
+        return policy.max_output_tokens
+    if execution is None:
+        raise BudgetLimitExceeded("An execution context is required while AI budget enforcement is enabled.")
+    reservation = BudgetReservation.objects.select_for_update().filter(
+        execution=execution, status=BudgetReservation.Status.ACTIVE
+    ).first()
+    if reservation is None:
+        raise BudgetLimitExceeded("No active AI budget reservation exists for this execution.")
+    if model_record is None:
+        if policy.block_unpriced_models:
+            raise BudgetLimitExceeded("This provider route has no verified model pricing. Register and price the model before using it.")
+        estimated = reservation.reserved_amount_usd
+    elif model_record.pricing_status == "free":
+        estimated = Decimal("0")
+    elif model_record.pricing_status == "paid":
+        estimated_input_tokens = Decimal(ceil((len(system_prompt) + len(user_prompt)) / 3))
+        estimated = (
+            estimated_input_tokens * Decimal(model_record.input_cost_per_million) / Decimal(1_000_000)
+            + Decimal(policy.max_output_tokens) * Decimal(model_record.output_cost_per_million) / Decimal(1_000_000)
+        )
+    elif policy.block_unpriced_models:
+        raise BudgetLimitExceeded("The selected model has unknown pricing and is blocked by company policy.")
+    else:
+        estimated = reservation.reserved_amount_usd
+
+    if reservation.estimated_usage_usd + estimated > reservation.reserved_amount_usd:
+        raise BudgetLimitExceeded("This request would exceed the execution's reserved AI spend limit.")
+    reservation.estimated_usage_usd += estimated
+    reservation.save(update_fields=["estimated_usage_usd"])
+    return policy.max_output_tokens
+
+
+@transaction.atomic
 def settle_execution_budget(execution, *, succeeded):
     reservation = BudgetReservation.objects.select_for_update().filter(execution=execution).first()
     if not reservation or reservation.status == BudgetReservation.Status.RELEASED:
