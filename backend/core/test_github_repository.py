@@ -25,6 +25,8 @@ class GitHubRepositoryUrlTests(SimpleTestCase):
             "http://github.com/example/repo",
             "https://github.example.com/example/repo",
             "https://github.com/example/repo/tree/main",
+            "https://user@github.com/example/repo",
+            "https://github.com:443/example/repo",
         ):
             with self.subTest(value=value), self.assertRaises(GitHubRepositoryError):
                 parse_repository_url(value)
@@ -146,9 +148,6 @@ class GitHubRepositoryInspectionAPITests(SimpleTestCase):
 
     @patch("core.github_views.inspect_repository")
     def test_staff_can_inspect_configured_project_repository(self, mocked_inspect):
-        from django.test import override_settings
-        from django.contrib.auth.models import AnonymousUser
-        from rest_framework.test import force_authenticate
         from django.urls import reverse
 
         # Use a lightweight in-memory model instance; the view only needs its configured fields.
