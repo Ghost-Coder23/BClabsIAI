@@ -172,9 +172,13 @@ def run_browser_plan(plan, execution_id, project_id=None, start_url=None, step_o
         try:
             if start_url:
                 validate_navigation_url(start_url)
+                blocked_before_resume = len(blocked_navigations)
                 response = page.goto(start_url, wait_until="domcontentloaded", timeout=30000)
                 if response and response.status >= 400:
                     raise BrowserToolError(f"Resume navigation returned HTTP {response.status}.")
+                if len(blocked_navigations) > blocked_before_resume:
+                    raise BrowserToolError("A navigation to a domain outside the allowlist was blocked while resuming.")
+                validate_navigation_url(page.url)
             for index, action in enumerate(plan["actions"], start=1):
                 step_number = index + step_offset
                 tool = action["tool"]
