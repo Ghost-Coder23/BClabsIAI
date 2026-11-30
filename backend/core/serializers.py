@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, BrowserProfile, BudgetPolicy, BudgetReservation, ClientAccount, ClientMembership, CRMLead, Department, DevelopmentWorkItem, DevelopmentWorkItemEvent, Project, SupportTicket, Task, TicketMessage
+from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, BrowserProfile, BudgetPolicy, BudgetReservation, ClientAccount, ClientMembership, ClientSubscription, CRMLead, Department, DevelopmentWorkItem, DevelopmentWorkItemEvent, FinanceLedgerEntry, Invoice, InvoiceLine, Payment, Project, ServicePlan, SupportTicket, Task, TicketMessage
 
 
 class DepartmentSerializer(serializers.ModelSerializer):
@@ -115,6 +115,122 @@ class ClientTicketCreateSerializer(serializers.Serializer):
 class TicketReplySerializer(serializers.Serializer):
     body = serializers.CharField()
     is_internal = serializers.BooleanField(required=False, default=False)
+
+
+class ServicePlanSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ServicePlan
+        fields = ("id", "name", "description", "billing_interval", "price_usd", "features", "is_active", "created_at", "updated_at")
+        read_only_fields = ("id", "created_at", "updated_at")
+
+    def validate_price_usd(self, value):
+        if value < 0:
+            raise serializers.ValidationError("Plan price cannot be negative.")
+        return value
+
+
+class ClientSubscriptionSerializer(serializers.ModelSerializer):
+    client_name = serializers.CharField(source="client.name", read_only=True)
+    plan_name = serializers.CharField(source="plan.name", read_only=True)
+
+    class Meta:
+        model = ClientSubscription
+        fields = ("id", "client", "client_name", "plan", "plan_name", "status", "starts_at",
+                  "current_period_start", "current_period_end", "grace_period_days",
+                  "cancel_at_period_end", "notes", "created_by", "created_at", "updated_at")
+        read_only_fields = ("id", "client_name", "plan_name", "created_by", "created_at", "updated_at")
+
+    def validate_grace_period_days(self, value):
+        if value > 30:
+            raise serializers.ValidationError("Grace period cannot exceed 30 days.")
+        return value
+
+
+class InvoiceLineSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = InvoiceLine
+        fields = ("id", "description", "quantity", "unit_price", "line_total")
+        read_only_fields = ("id", "line_total")
+
+    def validate(self, attrs):
+        if attrs.get("quantity", 1) <= 0:
+            raise serializers.ValidationError({"quantity": "Quantity must be greater than zero."})
+        if attrs.get("unit_price", 0) < 0:
+            raise serializers.ValidationError({"unit_price": "Unit price cannot be negative."})
+        return attrs
+
+
+class InvoiceSerializer(serializers.ModelSerializer):
+    client_name = serializers.CharField(source="client.name", read_only=True)
+    subscription_name = serializers.CharField(source="subscription.plan.name", read_only=True, allow_null=True)
+    lines = InvoiceLineSerializer(many=True, required=True)
+    amount_paid = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
+
+    class Meta:
+        model = Invoice
+        fields = ("id", "number", "client", "client_name", "subscription", "subscription_name",
+                  "status", "currency", "issue_date", "due_date", "subtotal", "tax_amount",
+                  "total_amount", "amount_paid", "notes", "lines", "created_by", "created_at", "updated_at")
+        read_only_fields = ("id", "number", "status", "subtotal", "total_amount", "amount_paid",
+                            "client_name", "subscription_name", "created_by", "created_at", "updated_at")
+
+    def validate(self, attrs):
+        lines = attrs.get("lines", [])
+        if not lines:
+            raise serializers.ValidationError({"lines": "At least one invoice line is required."})
+        if attrs.get("tax_amount", 0) < 0:
+            raise serializers.ValidationError({"tax_amount": "Tax cannot be negative."})
+        subscription = attrs.get("subscription")
+        client = attrs.get("client")
+        if subscription and client and subscription.client_id != client.id:
+            raise serializers.ValidationError({"subscription": "Subscription must belong to the selected client."})
+        return attrs
+
+    def create(self, validated_data):
+        lines = validated_data.pop("lines")
+        invoice = Invoice.objects.create(**validated_data)
+        subtotal = 0
+        for line in lines:
+            row = InvoiceLine.objects.create(invoice=invoice, **line)
+            subtotal += row.line_total
+        invoice.subtotal = subtotal
+        invoice.total_amount = subtotal + (invoice.tax_amount or 0)
+        invoice.save(update_fields=["subtotal", "total_amount", "updated_at"])
+        return invoice
+
+
+class PaymentSerializer(serializers.ModelSerializer):
+    invoice_number = serializers.CharField(source="invoice.number", read_only=True)
+    client_name = serializers.CharField(source="invoice.client.name", read_only=True)
+
+    class Meta:
+        model = Payment
+        fields = ("id", "invoice", "invoice_number", "client_name", "amount", "method", "reference",
+                  "status", "received_at", "received_by", "created_at")
+        read_only_fields = ("id", "invoice_number", "client_name", "status", "received_at", "received_by", "created_at")
+
+    def validate_amount(self, value):
+        if value <= 0:
+            raise serializers.ValidationError("Payment amount must be greater than zero.")
+        return value
+
+
+class FinanceLedgerEntrySerializer(serializers.ModelSerializer):
+    client_name = serializers.CharField(source="client.name", read_only=True, allow_null=True)
+    invoice_number = serializers.CharField(source="invoice.number", read_only=True, allow_null=True)
+    created_by_username = serializers.CharField(source="created_by.get_username", read_only=True)
+
+    class Meta:
+        model = FinanceLedgerEntry
+        fields = ("id", "entry_type", "category", "description", "amount", "currency", "entry_date",
+                  "client", "client_name", "invoice", "invoice_number", "payment",
+                  "created_by", "created_by_username", "created_at")
+        read_only_fields = ("id", "payment", "created_by", "created_by_username", "created_at")
+
+    def validate_amount(self, value):
+        if value <= 0:
+            raise serializers.ValidationError("Ledger amount must be greater than zero.")
+        return value
 
 
 class BudgetReservationSerializer(serializers.ModelSerializer):
