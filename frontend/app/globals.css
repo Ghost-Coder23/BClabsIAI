@@ -319,3 +319,5 @@
 .portal-reply input{flex:1;min-width:0;padding:10px 11px;border:1px solid #e6e8ef;border-radius:7px;font:11px 'DM Sans',sans-serif}
 .portal-reply .primary-button{white-space:nowrap}
 @media(max-width:760px){.portal-ticket-layout{grid-template-columns:1fr}.portal-ticket-list{border-right:0;border-bottom:1px solid #eceef3;max-height:220px;overflow:auto}.portal-reply{flex-wrap:wrap}.portal-reply .primary-button{width:100%;justify-content:center}}
+
+.portal-message.internal-note{border-color:#f1dfbd;background:#fffaf0}.portal-message.internal-note p{color:#80643b}
