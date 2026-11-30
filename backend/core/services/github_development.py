@@ -317,8 +317,9 @@ def _download_job_logs(owner, repository, api, job_id):
                 for line in log_text.splitlines():
                     lowered = line.lower()
                     if any(marker in lowered for marker in (
-                        "authorization: bearer", "ghp_", "github_pat_", "sk-or-v1-",
-                        "-----begin private key", "password=", "api_key=", "secret=",
+                        "authorization: bearer", "bearer ", "ghp_", "github_pat_", "sk-or-v1-",
+                        "-----begin private key", "password=", "api_key=", "secret=", "token=",
+                        "akia", "xoxb-", "xoxp-", "ya29.",
                     )):
                         continue
                     safe_lines.append(line)
