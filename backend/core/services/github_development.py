@@ -127,7 +127,7 @@ def _snapshot(repository_url, requested_paths, task):
             original = base64.b64decode(blob.get("content", "")).decode("utf-8")
         except (ValueError, UnicodeDecodeError) as exc:
             raise DevelopmentAgentError("%s is not a UTF-8 text file." % path) from exc
-        if any(marker in original for marker in ("-----BEGIN PRIVATE KEY-----", "ghp_", "github_pat_", "sk-or-v1-")):
+        if any(marker in original for marker in ("-----BEGIN PRIVATE KEY-----", "-----BEGIN RSA PRIVATE KEY-----", "-----BEGIN OPENSSH PRIVATE KEY-----", "ghp_", "github_pat_", "sk-or-v1-", "AKIA", "xoxb-", "xoxp-", "AIza", "ya29.")):
             raise DevelopmentAgentError("%s appears to contain a credential and was blocked." % path)
         total += len(original.encode("utf-8"))
         if total > MAX_TOTAL_BYTES:
@@ -195,7 +195,7 @@ def generate_proposal(work_item):
         content = item["content"]
         if path not in allowed or _blocked(path) or path in seen:
             raise DevelopmentAgentError("AI attempted to change a path outside the approved file scope: " + path)
-        if any(marker in content for marker in ("-----BEGIN PRIVATE KEY-----", "ghp_", "github_pat_", "sk-or-v1-")):
+        if any(marker in content for marker in ("-----BEGIN PRIVATE KEY-----", "-----BEGIN RSA PRIVATE KEY-----", "-----BEGIN OPENSSH PRIVATE KEY-----", "ghp_", "github_pat_", "sk-or-v1-", "AKIA", "xoxb-", "xoxp-", "AIza", "ya29.")):
             raise DevelopmentAgentError("Proposed file contains a blocked credential pattern: " + path)
         original = allowed[path]
         if content == original["content"]:
@@ -258,7 +258,7 @@ def apply_approved_proposal(work_item):
     for item in work_item.patch_files:
         path = _normalize_repository_path(item.get("path", ""))
         content = item.get("proposed_content", "")
-        if _blocked(path) or any(marker in content for marker in ("-----BEGIN PRIVATE KEY-----", "ghp_", "github_pat_", "sk-or-v1-")):
+        if _blocked(path) or any(marker in content for marker in ("-----BEGIN PRIVATE KEY-----", "-----BEGIN RSA PRIVATE KEY-----", "-----BEGIN OPENSSH PRIVATE KEY-----", "ghp_", "github_pat_", "sk-or-v1-", "AKIA", "xoxb-", "xoxp-", "AIza", "ya29.")):
             raise DevelopmentAgentError("Approved patch failed final safety validation: " + path)
         tree_entries.append({"path": path, "mode": "100644", "type": "blob", "content": content})
     tree = _github(owner, repository, api + "/git/trees", method="POST", payload={
