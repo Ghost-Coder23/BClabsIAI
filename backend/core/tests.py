@@ -1117,8 +1117,18 @@ class BillingAndSubscriptionTests(TestCase):
         self.assertNotIn(other_invoice.id, [row["id"] for row in response.data])
         self.assertNotIn(draft.id, [row["id"] for row in response.data])
 
-    def test_suspended_subscription_blocks_client_portal_session(self):
+    def test_suspended_subscription_keeps_billing_access_but_pauses_delivery_portal(self):
         self.make_subscription(status=ClientSubscription.Status.SUSPENDED)
+        invoice = self.make_invoice()
         client_api = APIClient()
         response = client_api.post("/api/auth/login/", {"username": "billing-client", "password": "billing-client-password"}, format="json")
-        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.data["user"]["client_accounts"][0]["has_access"])
+        client_api.force_authenticate(user=self.client_user)
+        billing = client_api.get("/api/portal/invoices/")
+        projects = client_api.get("/api/portal/projects/")
+        tickets = client_api.get("/api/portal/tickets/")
+        self.assertEqual(billing.status_code, 200)
+        self.assertEqual([row["id"] for row in billing.data], [invoice.id])
+        self.assertEqual(projects.status_code, 403)
+        self.assertEqual(tickets.status_code, 403)
