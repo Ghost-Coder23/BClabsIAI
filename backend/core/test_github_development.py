@@ -12,6 +12,8 @@ from core.services.github_development import (
     apply_approved_proposal,
     generate_proposal,
     inspect_development_ci,
+    start_isolated_validation,
+    inspect_isolated_validation,
 )
 
 
@@ -163,6 +165,7 @@ class DevelopmentWorkItemAPITests(TestCase):
             project=self.project, requested_by=self.user,
             task_description="Add a project workspace summary card",
             status=DevelopmentWorkItem.Status.PROPOSED,
+            validation_status="success",
             base_commit_sha="reviewed-sha",
             patch_files=[{"path": "frontend/app/page.tsx", "proposed_content": "updated"}],
         )
@@ -172,6 +175,19 @@ class DevelopmentWorkItemAPITests(TestCase):
         self.assertEqual(item.status, DevelopmentWorkItem.Status.APPROVED)
         self.assertEqual(item.approved_by, self.user)
         mocked_delay.assert_called_once_with(item.pk)
+
+    def test_cannot_approve_until_isolated_validation_passes(self):
+        item = DevelopmentWorkItem.objects.create(
+            project=self.project, requested_by=self.user,
+            task_description="Add a project workspace summary card",
+            status=DevelopmentWorkItem.Status.PROPOSED,
+            validation_status="pending",
+            base_commit_sha="reviewed-sha",
+            patch_files=[{"path": "frontend/app/page.tsx", "proposed_content": "updated"}],
+        )
+        response = self.client.post("/api/development-work-items/%s/approve/" % item.pk, {}, format="json")
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(item.status, DevelopmentWorkItem.Status.PROPOSED)
 
     @patch("core.tasks.apply_development_proposal.delay")
     def test_approved_item_is_queued_only_once(self, mocked_delay):
@@ -445,3 +461,73 @@ class DevelopmentWorkerTaskTests(TestCase):
         self.assertEqual(result["requeued_analysis"], 1)
         self.assertEqual(result["manual_apply_inspections"], 1)
         mocked_generate.assert_called_once_with(self.item.pk)
+
+
+class DevelopmentIsolatedValidationTests(SimpleTestCase):
+    def setUp(self):
+        self.item = DevelopmentWorkItem(
+            id=77,
+            project=Project(
+                id=5, name="Example", slug="example",
+                repository_url="https://github.com/example/repo", created_by_id=1,
+            ),
+            task_description="Update dashboard",
+            base_commit_sha="base123456789",
+            status=DevelopmentWorkItem.Status.PROPOSED,
+            patch_files=[{
+                "path": "frontend/app/page.tsx",
+                "mode": "100644",
+                "proposed_content": "export default function Page() { return <h1>Validated</h1>; }",
+            }],
+        )
+
+    @patch("core.services.github_development._github")
+    def test_creates_validation_commit_on_temporary_ref_not_main(self, mocked_github):
+        mocked_github.side_effect = [
+            {"object": {"sha": "base123456789"}},
+            {"tree": {"sha": "base-tree"}},
+            {"sha": "validation-tree"},
+            {"sha": "validation-commit"},
+            {},
+        ]
+        with patch.object(self.item, "save"):
+            result = start_isolated_validation(self.item)
+        self.assertEqual(result.validation_status, "pending")
+        self.assertTrue(result.validation_branch.startswith("bclabs-ai/validate/77-"))
+        self.assertEqual(result.validation_commit_sha, "validation-commit")
+        self.assertEqual(mocked_github.call_args_list[-1].args[2], "/repos/example/repo/git/refs")
+        self.assertEqual(mocked_github.call_args_list[-1].kwargs["payload"]["ref"], "refs/heads/" + result.validation_branch)
+
+    @patch("core.services.github_development._github")
+    def test_waits_for_matching_validation_workflow(self, mocked_github):
+        self.item.validation_branch = "bclabs-ai/validate/77-base1234"
+        self.item.validation_commit_sha = "validation-commit"
+        mocked_github.return_value = {"workflow_runs": []}
+        with patch.object(self.item, "save"):
+            result = inspect_isolated_validation(self.item)
+        self.assertEqual(result["state"], "pending")
+        self.assertEqual(self.item.validation_status, "pending")
+
+    @patch("core.services.github_development._github")
+    def test_successful_validation_is_recorded_and_temporary_ref_deleted(self, mocked_github):
+        self.item.validation_branch = "bclabs-ai/validate/77-base1234"
+        self.item.validation_commit_sha = "validation-commit"
+        mocked_github.side_effect = [
+            {"workflow_runs": [{
+                "id": 901,
+                "head_sha": "validation-commit",
+                "head_branch": self.item.validation_branch,
+                "event": "push",
+                "status": "completed",
+                "conclusion": "success",
+                "html_url": "https://github.com/example/repo/actions/runs/901",
+            }]},
+            {},
+        ]
+        with patch.object(self.item, "save"):
+            result = inspect_isolated_validation(self.item)
+        self.assertEqual(result["state"], "success")
+        self.assertEqual(self.item.validation_status, "success")
+        self.assertEqual(self.item.validation_run_id, 901)
+        self.assertIn("/git/refs/heads/", mocked_github.call_args_list[-1].args[2])
+        self.assertEqual(mocked_github.call_args_list[-1].kwargs["method"], "DELETE")
