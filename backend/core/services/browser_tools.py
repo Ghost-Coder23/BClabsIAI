@@ -287,6 +287,7 @@ class BrowserSession:
                     self.close_error = self.close_error or "The Playwright runtime could not close cleanly."
                 finally:
                     self.manager = None
+
     def __exit__(self, exc_type, exc_value, traceback):
         self.close()
         return False
