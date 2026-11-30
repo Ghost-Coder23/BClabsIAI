@@ -2,7 +2,7 @@ name: Backend and Frontend CI
 
 on:
   push:
-    branches: [main, "feat/**"]
+    branches: [main, "feat/**", "bclabs-ai/validate/**"]
   pull_request:
     branches: [main]
 
