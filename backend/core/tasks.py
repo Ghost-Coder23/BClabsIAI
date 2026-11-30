@@ -74,6 +74,7 @@ def execute_agent_task(self, execution_id):
             model=execution.agent.preferred_model if execution.agent.model_policy == "fixed" and execution.agent.preferred_model else None,
             agent=execution.agent,
             task=execution.task,
+            execution=execution,
         )
         execution.output_text = response
         execution.model = model
