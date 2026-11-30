@@ -337,35 +337,49 @@ def inspect_development_ci(work_item):
     if not work_item.commit_sha:
         raise DevelopmentAgentError("A committed development change is required before CI can be checked.")
     owner, repository, api = _base(work_item.project.repository_url)
-    runs_result = _github(owner, repository, api + "/actions/runs?head_sha=" + work_item.commit_sha + "&per_page=10")
+    runs_result = _github(owner, repository, api + "/actions/runs?head_sha=" + work_item.commit_sha + "&per_page=100")
     runs = runs_result.get("workflow_runs", []) if isinstance(runs_result, dict) else []
-    run = next((
+    matching = [
         item for item in runs
         if item.get("head_sha") == work_item.commit_sha
         and item.get("head_branch") == "main"
         and item.get("event") == "push"
-    ), None)
+    ]
+    # Keep only the latest attempt per workflow so a successful rerun supersedes an older failure.
+    latest_by_workflow = {}
+    for run in matching:
+        workflow_key = str(run.get("workflow_id") or run.get("name") or "workflow")
+        previous = latest_by_workflow.get(workflow_key)
+        if previous is None or str(run.get("created_at", "")) > str(previous.get("created_at", "")):
+            latest_by_workflow[workflow_key] = run
+    matching = list(latest_by_workflow.values())
+    matching.sort(key=lambda item: str(item.get("created_at", "")), reverse=True)
     work_item.ci_checked_at = timezone.now()
-    if not run:
+    if not matching:
         work_item.ci_status = "pending"
         work_item.ci_summary = "Waiting for the main-branch CI workflow to start."
         work_item.save(update_fields=["ci_status", "ci_summary", "ci_checked_at", "updated_at"])
         return {"state": "pending", "summary": work_item.ci_summary}
-    work_item.ci_run_id = run.get("id")
-    work_item.ci_run_url = run.get("html_url", "")
-    work_item.ci_conclusion = run.get("conclusion") or ""
-    if run.get("status") != "completed":
+
+    latest_run = matching[0]
+    work_item.ci_run_id = latest_run.get("id")
+    work_item.ci_run_url = latest_run.get("html_url", "")
+    pending_runs = [run for run in matching if run.get("status") != "completed"]
+    if pending_runs:
         work_item.ci_status = "pending"
-        work_item.ci_summary = "GitHub Actions is " + str(run.get("status", "running")) + "."
+        work_item.ci_summary = "%s GitHub Actions workflow run(s) are still running." % len(pending_runs)
+        work_item.ci_conclusion = ""
         work_item.save(update_fields=[
             "ci_status", "ci_run_id", "ci_run_url", "ci_conclusion",
             "ci_summary", "ci_checked_at", "updated_at",
         ])
         return {"state": "pending", "summary": work_item.ci_summary}
-    conclusion = run.get("conclusion") or "unknown"
-    if conclusion == "success":
+
+    failed_runs = [run for run in matching if run.get("conclusion") != "success"]
+    if not failed_runs:
         work_item.ci_status = "success"
-        work_item.ci_summary = "All reported GitHub Actions jobs completed successfully."
+        work_item.ci_conclusion = "success"
+        work_item.ci_summary = "All %s latest GitHub Actions workflow run(s) completed successfully." % len(matching)
         work_item.save(update_fields=[
             "ci_status", "ci_run_id", "ci_run_url", "ci_conclusion",
             "ci_summary", "ci_checked_at", "updated_at",
@@ -373,17 +387,27 @@ def inspect_development_ci(work_item):
         return {"state": "success", "summary": work_item.ci_summary, "run_url": work_item.ci_run_url}
 
     work_item.ci_status = "failure"
-    jobs_result = _github(owner, repository, api + "/actions/runs/" + str(run.get("id")) + "/jobs?per_page=100")
-    jobs = jobs_result.get("jobs", []) if isinstance(jobs_result, dict) else []
-    failed_jobs = [job for job in jobs if job.get("conclusion") not in (None, "success", "skipped")]
+    work_item.ci_conclusion = str(failed_runs[0].get("conclusion") or "unknown")
+    failed_jobs = []
     excerpts = []
-    for job in failed_jobs[:3]:
-        excerpts.append("FAILED JOB: " + str(job.get("name", "unknown")) + " (" + str(job.get("conclusion")) + ")")
-        if job.get("id"):
-            excerpts.append(_download_job_logs(owner, repository, api, job["id"]))
-    summary = "GitHub Actions concluded: " + conclusion + "."
-    if failed_jobs:
-        summary += " Failed jobs: " + ", ".join(str(job.get("name", "unknown")) for job in failed_jobs[:5]) + "."
+    for run in failed_runs[:3]:
+        jobs_result = _github(
+            owner, repository,
+            api + "/actions/runs/" + str(run.get("id")) + "/jobs?per_page=100",
+        )
+        jobs = jobs_result.get("jobs", []) if isinstance(jobs_result, dict) else []
+        failed_jobs.extend(job for job in jobs if job.get("conclusion") not in (None, "success", "skipped"))
+        for job in [entry for entry in jobs if entry.get("conclusion") not in (None, "success", "skipped")][:2]:
+            excerpts.append(
+                "FAILED WORKFLOW: " + str(run.get("name", "unknown")) + "\n"
+                + "FAILED JOB: " + str(job.get("name", "unknown")) + " (" + str(job.get("conclusion")) + ")"
+            )
+            if job.get("id"):
+                excerpts.append(_download_job_logs(owner, repository, api, job["id"]))
+    names = list(dict.fromkeys(str(job.get("name", "unknown")) for job in failed_jobs))
+    summary = "GitHub Actions failed in %s of %s workflow run(s)." % (len(failed_runs), len(matching))
+    if names:
+        summary += " Failed jobs: " + ", ".join(names[:8]) + "."
     work_item.ci_summary = summary
     work_item.save(update_fields=[
         "ci_status", "ci_run_id", "ci_run_url", "ci_conclusion",
@@ -394,5 +418,5 @@ def inspect_development_ci(work_item):
         "summary": summary,
         "run_url": work_item.ci_run_url,
         "failure_context": "\n\n".join(excerpts)[-18000:],
-        "failed_jobs": [str(job.get("name", "unknown")) for job in failed_jobs[:5]],
+        "failed_jobs": names[:8],
     }
