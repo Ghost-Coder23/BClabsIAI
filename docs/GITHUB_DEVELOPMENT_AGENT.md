@@ -9,11 +9,13 @@ The Development Agent turns a project task into a controlled code-change workflo
 3. The AI receives a bounded set of source files and proposes complete replacement contents for selected existing files.
 4. The backend validates every changed path, file count, content size and credential pattern.
 5. The application stores the proposed changes and a unified diff.
-6. The Chairman reviews the diff and explicitly approves or rejects it.
-7. Approval queues a commit worker. The worker confirms main still points to the reviewed base commit, creates a Git tree and commit, and advances main without force.
-8. The work item stores the resulting commit SHA and audit events.
-9. The agent monitors the GitHub Actions run for that commit and records its result.
-10. If CI fails, it collects failed job names and bounded log excerpts, then creates a limited repair proposal against the same changed files. A repair proposal still requires Chairman review and approval.
+6. The backend creates a short-lived validation ref containing the exact proposed patch, based on the captured main commit.
+7. GitHub Actions runs the same backend and frontend checks against that isolated ref. The validation ref is deleted after a terminal result.
+8. The Chairman reviews the diff and validation result; approval is enabled only when every validation job passes.
+9. Approval queues a commit worker. The worker confirms main still points to the reviewed base commit, creates a Git tree and commit, and advances main without force.
+10. The work item stores the resulting commit SHA and audit events.
+11. The agent monitors the GitHub Actions run for that main commit and records its result.
+12. If CI fails, it collects failed job names and bounded log excerpts, then creates a limited repair proposal against the same changed files. A repair proposal still requires Chairman review, isolated validation and approval.
 
 ## Configuration
 
