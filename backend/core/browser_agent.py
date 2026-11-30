@@ -26,7 +26,7 @@ def _ask_for_next_action(execution, allowed_tools, plan, observation):
     system_prompt = (
         "You are the adaptive browser operator for BC Labs AI. You must decide ONLY the next single action "
         "from the current page state. Return ONLY JSON in one of these forms: "
-        '{"done":true,"message":"why the task is complete or what is missing"} OR '
+        '{"done":true,"outcome":"completed|needs_input","message":"why the task is complete or what is missing"} OR '
         '{"done":false,"goal":"short task goal","action":{"tool":"browser.click","text":"exact visible label"},"message":"short reason"}. '
         "Available tools: browser.navigate(url HTTPS), browser.click(text OR role+name), "
         "browser.fill(label OR placeholder, value), browser.select(label, value), browser.press(key), "
