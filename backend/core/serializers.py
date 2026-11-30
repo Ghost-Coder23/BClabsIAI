@@ -1,6 +1,6 @@
 from decimal import Decimal
 from rest_framework import serializers
-from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, BrowserProfile, BudgetPolicy, BudgetReservation, ClientAccount, ClientMembership, ClientSubscription, CRMLead, Department, DevelopmentWorkItem, DevelopmentWorkItemEvent, FinanceLedgerEntry, Invoice, InvoiceLine, Payment, Project, ServicePlan, SupportTicket, Task, TicketMessage
+from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, BrowserProfile, BudgetPolicy, BudgetReservation, ClientAccount, ClientMembership, ClientSubscription, CampaignRecipient, CRMLead, Department, DevelopmentWorkItem, DevelopmentWorkItemEvent, FinanceLedgerEntry, Invoice, InvoiceLine, MarketingCampaign, Payment, Project, ServicePlan, SupportTicket, Task, TicketMessage
 
 
 class DepartmentSerializer(serializers.ModelSerializer):
@@ -35,6 +35,47 @@ class ProjectSerializer(serializers.ModelSerializer):
         if value is not None and value < 0:
             raise serializers.ValidationError("Project budget cannot be negative.")
         return value
+
+
+class MarketingCampaignSerializer(serializers.ModelSerializer):
+    owner_username = serializers.CharField(source="owner.get_username", read_only=True)
+    recipient_count = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = MarketingCampaign
+        fields = ("id", "name", "channel", "objective", "audience_criteria", "subject", "message_body",
+                  "status", "planned_budget_usd", "actual_spend_usd", "starts_at", "ends_at",
+                  "owner", "owner_username", "recipient_count", "created_at", "updated_at")
+        read_only_fields = ("id", "owner", "owner_username", "recipient_count", "created_at", "updated_at")
+
+    def validate(self, attrs):
+        planned = attrs.get("planned_budget_usd", getattr(self.instance, "planned_budget_usd", 0))
+        actual = attrs.get("actual_spend_usd", getattr(self.instance, "actual_spend_usd", 0))
+        if planned < 0 or actual < 0:
+            raise serializers.ValidationError("Campaign budget values cannot be negative.")
+        starts = attrs.get("starts_at", getattr(self.instance, "starts_at", None))
+        ends = attrs.get("ends_at", getattr(self.instance, "ends_at", None))
+        if starts and ends and ends <= starts:
+            raise serializers.ValidationError({"ends_at": "Campaign end must be after its start."})
+        return attrs
+
+
+class CampaignRecipientSerializer(serializers.ModelSerializer):
+    lead_name = serializers.CharField(source="lead.company_name", read_only=True, allow_null=True)
+    client_name = serializers.CharField(source="client.name", read_only=True, allow_null=True)
+
+    class Meta:
+        model = CampaignRecipient
+        fields = ("id", "campaign", "lead", "lead_name", "client", "client_name",
+                  "status", "external_reference", "last_activity_at", "created_at")
+        read_only_fields = ("id", "lead_name", "client_name", "last_activity_at", "created_at")
+
+    def validate(self, attrs):
+        lead = attrs.get("lead", getattr(self.instance, "lead", None))
+        client = attrs.get("client", getattr(self.instance, "client", None))
+        if bool(lead) == bool(client):
+            raise serializers.ValidationError("Select exactly one recipient: a CRM lead or a client account.")
+        return attrs
 
 
 class ClientAccountSerializer(serializers.ModelSerializer):
