@@ -193,14 +193,17 @@ class SupportTicketViewSet(viewsets.ModelViewSet):
 class ClientPortalViewSet(viewsets.ViewSet):
     permission_classes = (permissions.IsAuthenticated,)
 
-    def _memberships(self, user):
+    def _memberships(self, user, require_entitlement=True):
         from .services.billing import client_portal_entitled
         memberships = list(ClientMembership.objects.select_related("client").filter(
             user=user, is_active=True, client__status=ClientAccount.Status.ACTIVE
         ))
-        eligible = [item.pk for item in memberships if client_portal_entitled(item.client)]
+        eligible = [
+            item.pk for item in memberships
+            if not require_entitlement or client_portal_entitled(item.client)
+        ]
         if not eligible:
-            raise PermissionDenied("An active client membership and subscription entitlement are required.")
+            raise PermissionDenied("An active client membership and the required subscription access are needed.")
         return ClientMembership.objects.filter(pk__in=eligible).select_related("client")
 
     def _ticket(self, user, ticket_id):
@@ -215,11 +218,12 @@ class ClientPortalViewSet(viewsets.ViewSet):
 
     @action(detail=False, methods=["get"])
     def me(self, request):
-        memberships = self._memberships(request.user)
+        memberships = self._memberships(request.user, require_entitlement=False)
+        from .services.billing import client_portal_entitled
         return Response({
             "username": request.user.get_username(),
             "clients": [
-                {"id": item.client_id, "name": item.client.name, "slug": item.client.slug, "role": item.role}
+                {"id": item.client_id, "name": item.client.name, "slug": item.client.slug, "role": item.role, "has_access": client_portal_entitled(item.client)}
                 for item in memberships
             ],
         })
@@ -239,7 +243,7 @@ class ClientPortalViewSet(viewsets.ViewSet):
 
     @action(detail=False, methods=["get"])
     def invoices(self, request):
-        memberships = self._memberships(request.user)
+        memberships = self._memberships(request.user, require_entitlement=False)
         invoices = Invoice.objects.filter(
             client_id__in=memberships.values("client_id")
         ).exclude(status=Invoice.Status.DRAFT).exclude(status=Invoice.Status.VOID).select_related(
@@ -249,7 +253,7 @@ class ClientPortalViewSet(viewsets.ViewSet):
 
     @action(detail=False, methods=["get"])
     def subscriptions(self, request):
-        memberships = self._memberships(request.user)
+        memberships = self._memberships(request.user, require_entitlement=False)
         subscriptions = ClientSubscription.objects.filter(
             client_id__in=memberships.values("client_id")
         ).select_related("client", "plan")
