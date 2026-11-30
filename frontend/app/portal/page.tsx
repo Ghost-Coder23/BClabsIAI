@@ -7,7 +7,7 @@ import { Building2, LifeBuoy, LogOut, MessageCircle, Plus, Send, ShieldCheck } f
 
 type Client = { id:number; name:string; slug:string; role:string; has_access:boolean };
 type PortalMe = { username:string; clients:Client[] };
-type Project = { id:number; name:string; description:string; client_account_id:number; status:string; target_date:string|null; updated_at:string };
+type Project = { id:number; name:string; description:string; client_account_id:number; status:string; target_date:string|null; updated_at:string; milestones:Array<{id:number;title:string;status:string;due_date:string|null}> };
 type Ticket = { id:number; client:number; client_name:string; project:number|null; project_name:string|null; subject:string; description:string; status:string; priority:string; created_at:string; updated_at:string; message_count:number };
 type Message = { id:number; author_username:string|null; body:string; is_internal:boolean; created_at:string };
 type PortalInvoice={id:number;number:string;client:number;client_name:string;status:string;issue_date:string;due_date:string;total_amount:string;amount_paid:string};
@@ -114,7 +114,7 @@ export default function ClientPortalPage(){
           <section className="registry-panel model-panel">
             <div className="model-section-heading"><div className="model-section-icon"><Building2 size={17}/></div><div><h2>Delivery projects</h2><p>Read-only project progress shared by BC Labs.</p></div></div>
             <div className="registry-list">
-              {clientProjects.length?clientProjects.map(project=><article className="registry-list-item" key={project.id}><div><b>{project.name}</b><p>{project.description||"No project update yet."}</p></div><span className={"agent-status status-"+(project.status==="active"?"active":"draft")}>{project.status.replaceAll("_"," ")}</span></article>):<div className="registry-empty">No active projects are available for this account.</div>}
+              {clientProjects.length?clientProjects.map(project=><article className="registry-list-item" key={project.id}><div><b>{project.name}</b><p>{project.description||"No project update yet."}</p><small>{project.milestones.length} milestones · {project.milestones.filter(m=>m.status==="completed").length} completed</small></div><span className={"agent-status status-"+(project.status==="active"?"active":"draft")}>{project.status.replaceAll("_"," ")}</span></article>):<div className="registry-empty">No active projects are available for this account.</div>}
             </div>
           </section>
           <section className="registry-panel model-panel">
