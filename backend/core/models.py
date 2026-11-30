@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 from django.utils.text import slugify
 
 
@@ -214,6 +215,13 @@ class ProjectMilestone(models.Model):
 
     class Meta:
         ordering = ("sort_order", "due_date", "id")
+
+    def save(self, *args, **kwargs):
+        if self.status == self.Status.COMPLETED and self.completed_at is None:
+            self.completed_at = timezone.now()
+        elif self.status != self.Status.COMPLETED:
+            self.completed_at = None
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.project.name}: {self.title}"
