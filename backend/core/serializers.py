@@ -243,7 +243,9 @@ class DevelopmentWorkItemSerializer(serializers.ModelSerializer):
             "task_description", "base_branch", "base_commit_sha", "commit_sha", "status",
             "requested_paths", "changed_paths", "summary", "rationale", "diff_text",
             "provider", "model", "error_message", "ci_status", "ci_run_id", "ci_run_url",
-            "ci_conclusion", "ci_summary", "ci_checked_at", "approved_at", "applied_at",
+            "ci_conclusion", "ci_summary", "ci_checked_at", "validation_status", "validation_branch",
+            "validation_commit_sha", "validation_run_id", "validation_run_url", "validation_summary",
+            "validation_checked_at", "approved_at", "applied_at",
             "created_at", "updated_at",
         )
         read_only_fields = fields
