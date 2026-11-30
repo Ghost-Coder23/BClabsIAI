@@ -86,3 +86,8 @@ Staff can define service plans, manage client subscriptions with configurable gr
 ### Marketing campaign studio
 
 Staff can draft email, WhatsApp, social and website campaigns, prepare message content, select CRM leads or client accounts as recipients, and track campaign records. Outbound delivery is intentionally disabled until real channel connectors, consent controls and delivery receipts are integrated. See docs/MARKETING_OPERATIONS.md.
+
+
+### Project delivery management
+
+Project workspaces include task boards, AI agent execution, milestone planning with completion timestamps, and task-level time tracking. Client users receive safe milestone summaries only; internal task execution and time logs remain staff-only. See docs/PROJECT_DELIVERY.md.
