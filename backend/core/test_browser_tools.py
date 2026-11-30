@@ -143,12 +143,14 @@ class BrowserExecutionFlowTests(TestCase):
              "test-model", "Test Provider", usage),
         ]
         first_session = MagicMock()
+        first_session.__enter__.return_value = first_session
         first_session.execute.return_value = {
             "step": 1, "tool": "browser.navigate", "status": "completed",
             "current_url": "https://erp.example.com/web", "page_title": "ERP",
             "observation": "Purchasing dashboard. New button.",
         }
         second_session = MagicMock()
+        second_session.__enter__.return_value = second_session
         second_session.execute.return_value = {
             "step": 2, "tool": "browser.click", "status": "completed",
             "current_url": "https://erp.example.com/web", "page_title": "ERP",
@@ -227,6 +229,7 @@ class BrowserExecutionFlowTests(TestCase):
              "test-model", "Test Provider", usage),
         ]
         browser_session = MagicMock()
+        browser_session.__enter__.return_value = browser_session
         browser_session.execute.return_value = {
             "step": 1, "tool": "browser.navigate", "status": "completed",
             "current_url": "https://erp.example.com/web", "observation": "Purchasing"
