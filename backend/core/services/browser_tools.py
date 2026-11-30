@@ -119,12 +119,12 @@ def parse_browser_plan(response, allowed_tools):
     return validate_browser_plan(plan, allowed_tools)
 
 
-def run_browser_plan(plan, execution_id, project_id=None):
+def run_browser_plan(plan, execution_id, project_id=None, start_url=None):
     from playwright.sync_api import sync_playwright
 
     profile = None
     storage_state = None
-    target = next((action.get("url") for action in plan.get("actions", []) if action.get("tool") == "browser.navigate"), None)
+    target = next((action.get("url") for action in plan.get("actions", []) if action.get("tool") == "browser.navigate"), None) or start_url
     if project_id and target:
         target_host = (urlparse(target).hostname or "").lower().rstrip(".")
         profile = next(
@@ -170,6 +170,11 @@ def run_browser_plan(plan, execution_id, project_id=None):
 
         context.route("**/*", guard_navigation)
         try:
+            if start_url:
+                validate_navigation_url(start_url)
+                response = page.goto(start_url, wait_until="domcontentloaded", timeout=30000)
+                if response and response.status >= 400:
+                    raise BrowserToolError(f"Resume navigation returned HTTP {response.status}.")
             for index, action in enumerate(plan["actions"], start=1):
                 tool = action["tool"]
                 detail = {"step": index, "tool": tool, "status": "completed"}
@@ -207,6 +212,9 @@ def run_browser_plan(plan, execution_id, project_id=None):
                         detail["evidence_path"] = str(pdf_path)
                     if len(blocked_navigations) > blocked_before:
                         raise BrowserToolError("A navigation to a domain outside the allowlist was blocked.")
+                    detail["current_url"] = page.url
+                    detail["page_title"] = page.title()[:200]
+                    detail["observation"] = page.locator("body").inner_text()[:settings.BROWSER_MAX_TEXT_CHARS]
                     results.append(detail)
                 except Exception as exc:
                     detail["status"] = "failed"
