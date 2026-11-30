@@ -12,6 +12,8 @@ The Development Agent turns a project task into a controlled code-change workflo
 6. The Chairman reviews the diff and explicitly approves or rejects it.
 7. Approval queues a commit worker. The worker confirms main still points to the reviewed base commit, creates a Git tree and commit, and advances main without force.
 8. The work item stores the resulting commit SHA and audit events.
+9. The agent monitors the GitHub Actions run for that commit and records its result.
+10. If CI fails, it collects failed job names and bounded log excerpts, then creates a limited repair proposal against the same changed files. A repair proposal still requires Chairman review and approval.
 
 ## Configuration
 
@@ -19,6 +21,7 @@ Set \`GITHUB_TOKEN\` in the backend and Celery worker environment. Use a fine-gr
 
 - **Metadata: Read-only**
 - **Contents: Read and write** (read-only is sufficient for repository browsing and proposal generation, but not for applying approved changes)
+- **Actions: Read-only** (to inspect the CI workflow runs and failed job logs after a commit)
 
 The token is server-side only. Never paste it into task descriptions, AI prompts, source files, GitHub issues, documentation or chat. Never commit it. Rotate it if exposed. Public repository browsing can work without a token, but approved commits require write permission. Private repository access requires a token with access to that repository.
 
@@ -89,7 +92,7 @@ Create request body:
 | Stale | Main changed since the proposal was generated |
 | Failed | A safe proposal or commit could not be completed |
 
-Every work item has an audit timeline recording submission, analysis, proposal, approval/rejection, commit result, recovery and failures.
+Every work item has an audit timeline recording submission, analysis, proposal, approval/rejection, commit result, CI result, repair attempts, recovery and failures.
 
 ## Automated checks
 
@@ -120,7 +123,9 @@ Configure \`AI_DEVELOPMENT_STALE_AFTER_SECONDS\` to control the stale worker thr
 
 - Filename-based automatic file selection is intentionally simple; specify paths for important tasks.
 - No repository-wide semantic index, AST-aware patching or multi-step autonomous repair loop yet.
-- No test sandbox per work item yet. The current workflow commits only after explicit approval; CI runs after the commit.
+- No isolated pre-commit test sandbox per work item yet. The current workflow commits only after explicit approval; CI runs after the commit.
+- CI repair proposals are limited to two attempts and remain approval-gated. They are scoped to the previously changed files and cannot modify tests or workflows outside that scope.
+- The Actions monitor requires a GitHub token with Actions read permission. If the token lacks that permission or no run is detected, CI status is shown as unavailable rather than assumed successful.
 - No automated rollback. If a committed change is wrong, a separate reviewed revert is required.
 - No PR/branch workflow. This release follows the existing direct-to-main preference.
 - No production deployment capability.
