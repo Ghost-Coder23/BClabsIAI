@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, BrowserProfile, BudgetPolicy, BudgetReservation, Department, DevelopmentWorkItem, DevelopmentWorkItemEvent, Project, Task
+from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, BrowserProfile, BudgetPolicy, BudgetReservation, ClientAccount, ClientMembership, CRMLead, Department, DevelopmentWorkItem, DevelopmentWorkItemEvent, Project, SupportTicket, Task, TicketMessage
 
 
 class DepartmentSerializer(serializers.ModelSerializer):
@@ -22,17 +22,99 @@ class AgentSerializer(serializers.ModelSerializer):
 
 class ProjectSerializer(serializers.ModelSerializer):
     created_by_username = serializers.CharField(source="created_by.get_username", read_only=True)
+    client_account_name = serializers.CharField(source="client_account.name", read_only=True, allow_null=True)
     task_count = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = Project
-        fields = ("id", "name", "slug", "client_name", "description", "repository_url", "status", "start_date", "target_date", "monthly_budget_usd", "created_by", "created_by_username", "task_count", "created_at", "updated_at")
+        fields = ("id", "name", "slug", "client_name", "description", "repository_url", "status", "start_date", "target_date", "monthly_budget_usd", "client_account", "client_account_name", "created_by", "created_by_username", "task_count", "created_at", "updated_at")
         read_only_fields = ("id", "slug", "created_by", "created_by_username", "task_count", "created_at", "updated_at")
 
     def validate_monthly_budget_usd(self, value):
         if value is not None and value < 0:
             raise serializers.ValidationError("Project budget cannot be negative.")
         return value
+
+
+class ClientAccountSerializer(serializers.ModelSerializer):
+    membership_count = serializers.IntegerField(read_only=True)
+    project_count = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = ClientAccount
+        fields = ("id", "name", "slug", "legal_name", "billing_email", "phone", "status",
+                  "notes", "membership_count", "project_count", "created_by", "created_at", "updated_at")
+        read_only_fields = ("id", "slug", "created_by", "membership_count", "project_count", "created_at", "updated_at")
+
+
+class ClientMembershipSerializer(serializers.ModelSerializer):
+    client_name = serializers.CharField(source="client.name", read_only=True)
+    username = serializers.CharField(source="user.get_username", read_only=True)
+
+    class Meta:
+        model = ClientMembership
+        fields = ("id", "client", "client_name", "user", "username", "role", "is_active", "created_at")
+        read_only_fields = ("id", "client_name", "username", "created_at")
+
+
+class CRMLeadSerializer(serializers.ModelSerializer):
+    owner_username = serializers.CharField(source="owner.get_username", read_only=True)
+    converted_client_name = serializers.CharField(source="converted_client.name", read_only=True, allow_null=True)
+
+    class Meta:
+        model = CRMLead
+        fields = ("id", "company_name", "contact_name", "email", "phone", "source", "stage",
+                  "estimated_value_usd", "probability", "next_follow_up", "notes", "owner",
+                  "owner_username", "converted_client", "converted_client_name", "created_at", "updated_at")
+        read_only_fields = ("id", "owner", "owner_username", "converted_client", "converted_client_name", "created_at", "updated_at")
+
+    def validate_probability(self, value):
+        if value > 100:
+            raise serializers.ValidationError("Probability must be between 0 and 100.")
+        return value
+
+    def validate_estimated_value_usd(self, value):
+        if value is not None and value < 0:
+            raise serializers.ValidationError("Estimated value cannot be negative.")
+        return value
+
+
+class TicketMessageSerializer(serializers.ModelSerializer):
+    author_username = serializers.CharField(source="author.get_username", read_only=True, allow_null=True)
+
+    class Meta:
+        model = TicketMessage
+        fields = ("id", "ticket", "author", "author_username", "body", "is_internal", "created_at")
+        read_only_fields = ("id", "ticket", "author", "author_username", "created_at")
+
+
+class SupportTicketSerializer(serializers.ModelSerializer):
+    client_name = serializers.CharField(source="client.name", read_only=True)
+    project_name = serializers.CharField(source="project.name", read_only=True, allow_null=True)
+    created_by_username = serializers.CharField(source="created_by.get_username", read_only=True)
+    assigned_to_username = serializers.CharField(source="assigned_to.get_username", read_only=True, allow_null=True)
+    message_count = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = SupportTicket
+        fields = ("id", "client", "client_name", "project", "project_name", "subject", "description",
+                  "category", "status", "priority", "created_by", "created_by_username", "assigned_to",
+                  "assigned_to_username", "message_count", "created_at", "updated_at", "last_response_at")
+        read_only_fields = ("id", "client_name", "project_name", "created_by", "created_by_username",
+                            "assigned_to_username", "message_count", "created_at", "updated_at", "last_response_at")
+
+
+class ClientTicketCreateSerializer(serializers.Serializer):
+    client = serializers.IntegerField()
+    project = serializers.IntegerField(required=False, allow_null=True)
+    subject = serializers.CharField(max_length=220)
+    description = serializers.CharField()
+    category = serializers.CharField(max_length=80, required=False, allow_blank=True)
+
+
+class TicketReplySerializer(serializers.Serializer):
+    body = serializers.CharField()
+    is_internal = serializers.BooleanField(required=False, default=False)
 
 
 class BudgetReservationSerializer(serializers.ModelSerializer):
