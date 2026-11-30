@@ -47,7 +47,11 @@ export default function ClientPortalPage(){
     catch(e){setError(e instanceof Error?e.message:"Could not load ticket conversation.");}
   }
   useEffect(()=>{apiRequest<{authenticated:boolean}>("/auth/me/").then(load).catch(()=>router.replace("/login"));},[router]);
-  useEffect(()=>{if(selectedTicket!==null)void loadMessages(selectedTicket);else setMessages([]);},[selectedTicket]);
+  useEffect(()=>{
+    if(selectedTicket===null)return;
+    const timer=window.setTimeout(()=>{void loadMessages(selectedTicket);},0);
+    return ()=>window.clearTimeout(timer);
+  },[selectedTicket]);
 
   async function createTicket(event:FormEvent<HTMLFormElement>){
     event.preventDefault();if(!clientId)return;setCreating(true);setError("");
@@ -100,7 +104,7 @@ export default function ClientPortalPage(){
           </section>
         </div>
         <section className="registry-panel model-panel usage-table-panel">
-          <div className="model-section-heading"><div className="model-section-icon"><LifeBuoy size={17}/></div><div><h2>Support conversations</h2><p>Only your organization's tickets and public replies are visible here.</p></div></div>
+          <div className="model-section-heading"><div className="model-section-icon"><LifeBuoy size={17}/></div><div><h2>Support conversations</h2><p>Only tickets belonging to your organization and their public replies are visible here.</p></div></div>
           <div className="portal-ticket-layout">
             <div className="portal-ticket-list">{tickets.filter(ticket=>ticket.client===clientId).map(ticket=><button key={ticket.id} className={selectedTicket===ticket.id?"portal-ticket active":"portal-ticket"} onClick={()=>setSelectedTicket(ticket.id)}><b>#{ticket.id} · {ticket.subject}</b><span>{ticket.status.replaceAll("_"," ")} · {ticket.message_count} messages</span></button>)}</div>
             <div className="portal-ticket-conversation">
