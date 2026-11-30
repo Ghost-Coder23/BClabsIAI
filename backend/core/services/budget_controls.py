@@ -18,11 +18,13 @@ def _month_start():
 
 
 def _totals(queryset):
-    rows = queryset.aggregate(
-        settled=Sum("actual_cost_usd"),
-        held=Sum("reserved_amount_usd"),
-    )
-    return (rows["settled"] or Decimal("0")) + (rows["held"] or Decimal("0"))
+    settled = queryset.filter(status=BudgetReservation.Status.SETTLED).aggregate(
+        value=Sum("actual_cost_usd")
+    )["value"] or Decimal("0")
+    held = queryset.filter(status__in=[
+        BudgetReservation.Status.ACTIVE, BudgetReservation.Status.UNKNOWN
+    ]).aggregate(value=Sum("reserved_amount_usd"))["value"] or Decimal("0")
+    return settled + held
 
 
 def budget_snapshot(project=None):
