@@ -281,3 +281,13 @@
 .development-proposal-detail pre{max-height:500px;overflow:auto;margin:9px 0 0;padding:13px;border-radius:7px;background:#171b26;color:#d9e0ef;font:10px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre}
 .development-commit-link{display:inline-flex;align-items:center;gap:5px;color:#6257bb;font-size:9px;text-decoration:none}
 @media(max-width:650px){.development-agent-form{padding:0 12px 14px}.development-agent-submit{align-items:stretch;flex-direction:column}.development-agent-submit .primary-button{justify-content:center}.development-work-card{padding:13px 12px}.development-work-heading{padding:13px 12px}.development-work-top{align-items:flex-start;flex-direction:column}}
+
+
+.development-audit-list{margin-top:12px;padding:11px 12px;border:1px solid #e9ebf1;border-radius:8px;background:#fafbfe}
+.development-audit-list>small{color:#8c95a5;font-size:9px}
+.development-audit-event{display:flex;gap:9px;padding:7px 0;border-bottom:1px solid #eceef3}
+.development-audit-event:last-child{border-bottom:0}
+.development-audit-event>i{width:7px;height:7px;flex:0 0 7px;margin-top:4px;border-radius:50%;background:#8275d9}
+.development-audit-event b{color:#4d586c;font-size:9px;text-transform:capitalize}
+.development-audit-event p{margin:3px 0;color:#778194;font-size:9px;line-height:1.5}
+.development-audit-event small{color:#9aa2b0;font-size:8px}
