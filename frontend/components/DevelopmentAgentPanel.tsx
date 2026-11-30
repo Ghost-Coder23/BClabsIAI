@@ -201,16 +201,16 @@ export function DevelopmentAgentPanel({ projectId }: { projectId: number }) {
               <button className="secondary-button" onClick={() => void toggleAudit(item)}>
                 {auditId === item.id ? "Hide audit trail" : "Audit trail"}
               </button>
+              {item.status === "proposed" && (
+                <button className="secondary-button development-reject" disabled={actionId !== null} onClick={() => void decide(item, "reject")}>
+                  <X size={14}/> Reject
+                </button>
+              )}
               {item.status === "proposed" && item.validation_status === "success" && (
-                <>
-                  <button className="secondary-button development-reject" disabled={actionId !== null} onClick={() => void decide(item, "reject")}>
-                    <X size={14}/> Reject
-                  </button>
-                  <button className="primary-button" disabled={actionId !== null} onClick={() => void decide(item, "approve")}>
-                    {actionId === item.id ? <Loader2 size={14} className="spin-icon"/> : <Check size={14}/>}
-                    Approve and commit to main
-                  </button>
-                </>
+                <button className="primary-button" disabled={actionId !== null} onClick={() => void decide(item, "approve")}>
+                  {actionId === item.id ? <Loader2 size={14} className="spin-icon"/> : <Check size={14}/>}
+                  Approve and commit to main
+                </button>
               )}
             </div>
             {auditId === item.id && (
