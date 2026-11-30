@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import AIModel, AIProvider, Agent, AgentExecution, Department, Project, Task
+from .models import AIModel, AIProvider, Agent, AgentExecution, BudgetPolicy, BudgetReservation, Department, Project, Task
 
 
 @admin.register(Department)
@@ -60,3 +60,19 @@ class AIModelAdmin(admin.ModelAdmin):
     list_display = ("model_id", "display_name", "provider", "is_enabled", "is_default", "input_cost_per_million", "output_cost_per_million", "pricing_status")
     list_filter = ("provider", "pricing_status", "is_enabled", "is_default")
     search_fields = ("model_id", "display_name", "provider__name")
+
+
+@admin.register(BudgetPolicy)
+class BudgetPolicyAdmin(admin.ModelAdmin):
+    list_display = ("monthly_budget_usd", "execution_reserve_usd", "max_output_tokens", "block_unpriced_models", "enabled", "updated_at")
+
+    def has_add_permission(self, request):
+        return not BudgetPolicy.objects.exists()
+
+
+@admin.register(BudgetReservation)
+class BudgetReservationAdmin(admin.ModelAdmin):
+    list_display = ("execution", "project", "reserved_amount_usd", "actual_cost_usd", "status", "created_at", "settled_at")
+    list_filter = ("status", "created_at")
+    search_fields = ("project__name", "execution__agent__name")
+    readonly_fields = ("execution", "project", "reserved_amount_usd", "actual_cost_usd", "status", "created_at", "settled_at")
