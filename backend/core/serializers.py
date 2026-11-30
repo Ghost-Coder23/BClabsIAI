@@ -29,6 +29,11 @@ class ProjectSerializer(serializers.ModelSerializer):
         fields = ("id", "name", "slug", "client_name", "description", "repository_url", "status", "start_date", "target_date", "monthly_budget_usd", "created_by", "created_by_username", "task_count", "created_at", "updated_at")
         read_only_fields = ("id", "slug", "created_by", "created_by_username", "task_count", "created_at", "updated_at")
 
+    def validate_monthly_budget_usd(self, value):
+        if value is not None and value < 0:
+            raise serializers.ValidationError("Project budget cannot be negative.")
+        return value
+
 
 class BudgetPolicySerializer(serializers.ModelSerializer):
     class Meta:
