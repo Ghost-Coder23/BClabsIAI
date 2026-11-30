@@ -4,7 +4,12 @@ import os
 from io import BytesIO
 from unittest.mock import patch
 
+from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase
+from django.urls import reverse
+from rest_framework.test import APIClient
+
+from .models import Project
 
 from .services.github_repository import (
     GitHubRepositoryError,
@@ -131,12 +136,6 @@ class GitHubRepositoryInspectionTests(SimpleTestCase):
         self.assertEqual(result["content"], source)
 
 
-from django.contrib.auth import get_user_model
-from rest_framework.test import APIClient
-
-from .models import Project
-
-
 class GitHubRepositoryInspectionAPITests(SimpleTestCase):
     def setUp(self):
         self.client = APIClient()
@@ -152,8 +151,6 @@ class GitHubRepositoryInspectionAPITests(SimpleTestCase):
 
     @patch("core.github_views.inspect_repository")
     def test_staff_can_inspect_configured_project_repository(self, mocked_inspect):
-        from django.urls import reverse
-
         # Use a lightweight in-memory model instance; the view only needs its configured fields.
         mocked_inspect.return_value = {
             "repository": "Example/Repo",
@@ -172,8 +169,6 @@ class GitHubRepositoryInspectionAPITests(SimpleTestCase):
         mocked_inspect.assert_called_once_with("https://github.com/Example/Repo", path="")
 
     def test_non_staff_user_is_denied(self):
-        from django.urls import reverse
-
         self.client.force_authenticate(user=self.regular_user)
         response = self.client.get(reverse("github-repository-inspection"), {"project": 77})
         self.assertEqual(response.status_code, 403)
