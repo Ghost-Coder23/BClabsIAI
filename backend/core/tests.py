@@ -728,6 +728,28 @@ class AIBudgetControlTests(TestCase):
         self.assertEqual(updated.status_code, 200)
         self.assertEqual(updated.data["policy"]["monthly_budget_usd"], "2.00")
 
+    def test_chairman_can_reconcile_unknown_provider_cost(self):
+        from .services.budget_controls import reserve_execution_budget, settle_execution_budget
+
+        execution = self.make_execution("Reconcile provider bill")
+        reserve_execution_budget(execution)
+        settle_execution_budget(execution, succeeded=True)
+        reservation = BudgetReservation.objects.get(execution=execution)
+        self.assertEqual(reservation.status, BudgetReservation.Status.UNKNOWN)
+
+        api = APIClient()
+        api.force_authenticate(user=self.admin)
+        response = api.post(
+            f"/api/budget/reservations/{reservation.id}/reconcile/",
+            {"actual_cost_usd": "0.18", "note": "Provider invoice checked"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        reservation.refresh_from_db()
+        self.assertEqual(reservation.status, BudgetReservation.Status.SETTLED)
+        self.assertEqual(reservation.actual_cost_usd, Decimal("0.18"))
+        self.assertTrue(execution.events.filter(event_type="budget_reconciled").exists())
+
     def test_budget_policy_rejects_reserve_above_monthly_cap(self):
         api = APIClient()
         api.force_authenticate(user=self.admin)
