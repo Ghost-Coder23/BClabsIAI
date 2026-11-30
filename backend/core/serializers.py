@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, BrowserProfile, Department, Project, Task
+from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, BrowserProfile, Department, DevelopmentWorkItem, DevelopmentWorkItemEvent, Project, Task
 
 
 class DepartmentSerializer(serializers.ModelSerializer):
@@ -216,3 +216,38 @@ class BrowserProfileSerializer(serializers.ModelSerializer):
             setattr(instance, field, value)
         instance.save()
         return instance
+
+
+
+class DevelopmentWorkItemEventSerializer(serializers.ModelSerializer):
+    actor_username = serializers.CharField(source="actor.get_username", read_only=True, allow_null=True)
+
+    class Meta:
+        model = DevelopmentWorkItemEvent
+        fields = ("id", "event_type", "message", "details", "actor", "actor_username", "created_at")
+        read_only_fields = fields
+
+
+class DevelopmentWorkItemSerializer(serializers.ModelSerializer):
+    project_name = serializers.CharField(source="project.name", read_only=True)
+    requested_by_username = serializers.CharField(source="requested_by.get_username", read_only=True)
+    approved_by_username = serializers.CharField(source="approved_by.get_username", read_only=True, allow_null=True)
+    changed_paths = serializers.SerializerMethodField()
+
+    class Meta:
+        model = DevelopmentWorkItem
+        fields = (
+            "id", "project", "project_name", "requested_by", "requested_by_username",
+            "approved_by", "approved_by_username", "task_description", "base_branch",
+            "base_commit_sha", "commit_sha", "status", "requested_paths", "changed_paths",
+            "summary", "rationale", "diff_text", "provider", "model", "error_message",
+            "approved_at", "applied_at", "created_at", "updated_at",
+        )
+        read_only_fields = fields
+
+    def get_changed_paths(self, obj):
+        return [
+            item.get("path")
+            for item in (obj.patch_files or [])
+            if isinstance(item, dict) and item.get("path")
+        ]
