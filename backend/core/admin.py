@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import AIModel, AIProvider, Agent, AgentExecution, BudgetPolicy, BudgetReservation, Department, Project, Task
+from .models import AIModel, AIProvider, Agent, AgentExecution, BudgetPolicy, BudgetReservation, ClientAccount, ClientMembership, CRMLead, Department, Project, SupportTicket, Task, TicketMessage
 
 
 @admin.register(Department)
@@ -76,3 +76,41 @@ class BudgetReservationAdmin(admin.ModelAdmin):
     list_filter = ("status", "created_at")
     search_fields = ("project__name", "execution__agent__name")
     readonly_fields = ("execution", "project", "reserved_amount_usd", "actual_cost_usd", "status", "created_at", "settled_at")
+
+
+@admin.register(ClientAccount)
+class ClientAccountAdmin(admin.ModelAdmin):
+    list_display = ("name", "billing_email", "phone", "status", "created_by", "updated_at")
+    list_filter = ("status",)
+    search_fields = ("name", "legal_name", "billing_email", "phone")
+    readonly_fields = ("slug", "created_at", "updated_at")
+
+
+@admin.register(ClientMembership)
+class ClientMembershipAdmin(admin.ModelAdmin):
+    list_display = ("client", "user", "role", "is_active", "created_at")
+    list_filter = ("role", "is_active", "client")
+    search_fields = ("client__name", "user__username", "user__email")
+
+
+@admin.register(CRMLead)
+class CRMLeadAdmin(admin.ModelAdmin):
+    list_display = ("company_name", "contact_name", "stage", "estimated_value_usd", "probability", "owner", "next_follow_up")
+    list_filter = ("stage", "source")
+    search_fields = ("company_name", "contact_name", "email", "phone")
+    readonly_fields = ("created_at", "updated_at")
+
+
+class TicketMessageInline(admin.TabularInline):
+    model = TicketMessage
+    extra = 0
+    readonly_fields = ("author", "body", "is_internal", "created_at")
+
+
+@admin.register(SupportTicket)
+class SupportTicketAdmin(admin.ModelAdmin):
+    list_display = ("id", "subject", "client", "status", "priority", "assigned_to", "updated_at")
+    list_filter = ("status", "priority", "client")
+    search_fields = ("subject", "description", "client__name")
+    inlines = (TicketMessageInline,)
+    readonly_fields = ("created_at", "updated_at", "last_response_at")
