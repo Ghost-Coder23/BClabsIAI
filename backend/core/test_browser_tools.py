@@ -284,5 +284,5 @@ class BrowserExecutionFlowTests(TestCase):
         execution.refresh_from_db()
         self.assertEqual(result, AgentExecution.Status.FAILED)
         self.assertIn("Automatic replay is blocked", execution.error_message)
-        run_browser.assert_not_called()
+        run_session.assert_not_called()
         generate.assert_not_called()
