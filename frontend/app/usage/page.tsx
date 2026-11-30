@@ -7,6 +7,7 @@ import { ArrowLeft, Activity, Coins, Cpu, Gauge, RefreshCw, ShieldCheck, Zap } f
 import { apiRequest } from "@/lib/api";
 
 type UsageRow = { provider?:string; model?:string; agent__name?:string; agent__department__name?:string; executions:number; total_tokens:number; estimated_cost_usd:string|null };
+type BudgetReservationRow = { id:number; project_name:string; agent_name:string; reserved_amount_usd:string; estimated_usage_usd:string; created_at:string };
 type BudgetResponse = {
   policy: { monthly_budget_usd:string; execution_reserve_usd:string; max_output_tokens:number; block_unpriced_models:boolean; enabled:boolean; updated_at:string };
   usage: { enabled:boolean; monthly_budget_usd:string; execution_reserve_usd:string; max_output_tokens:number; block_unpriced_models:boolean; month_to_date_usd:string; reserved_and_unpriced_usd:string; available_usd:string };
@@ -25,13 +26,15 @@ export default function AIUsagePage(){
   const router=useRouter();
   const [usage,setUsage]=useState<Usage|null>(null);
   const [budget,setBudget]=useState<BudgetResponse|null>(null);
+  const [unknownReservations,setUnknownReservations]=useState<BudgetReservationRow[]>([]);
+  const [reconcileValues,setReconcileValues]=useState<Record<number,string>>({});
   const [budgetSaving,setBudgetSaving]=useState(false);
   const [budgetMessage,setBudgetMessage]=useState("");
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState("");
   async function load(){
     setLoading(true);setError("");
-    try{const [usageData,budgetData]=await Promise.all([apiRequest<Usage>("/usage/summary/"),apiRequest<BudgetResponse>("/budget/policy/")]);setUsage(usageData);setBudget(budgetData);}
+    try{const [usageData,budgetData,reservations]=await Promise.all([apiRequest<Usage>("/usage/summary/"),apiRequest<BudgetResponse>("/budget/policy/"),apiRequest<BudgetReservationRow[]>("/budget/reservations/?status=unknown")]);setUsage(usageData);setBudget(budgetData);setUnknownReservations(reservations);}
     catch(e){const message=e instanceof Error?e.message:"Could not load AI usage.";if(message.includes("401")||message.includes("403"))router.replace("/login");else setError(message);}
     finally{setLoading(false);}
   }
@@ -43,6 +46,18 @@ export default function AIUsagePage(){
       setBudget(updated);setBudgetMessage("Budget controls saved.");
     }catch(e){setBudgetMessage(e instanceof Error?e.message:"Could not save budget controls.");}
     finally{setBudgetSaving(false);}
+  }
+
+  async function reconcileReservation(row:BudgetReservationRow){
+    const amount=reconcileValues[row.id];
+    if(!amount||Number(amount)<0)return;
+    setBudgetMessage("");
+    try{
+      await apiRequest("/budget/reservations/"+row.id+"/reconcile/",{method:"POST",body:JSON.stringify({actual_cost_usd:amount,note:"Reconciled against provider billing"})});
+      setBudgetMessage("Provider cost reconciled.");
+      setReconcileValues(current=>({...current,[row.id]:""}));
+      await load();
+    }catch(e){setBudgetMessage(e instanceof Error?e.message:"Could not reconcile provider cost.");}
   }
   useEffect(()=>{apiRequest<{authenticated:boolean}>("/auth/me/").then(load).catch(()=>router.replace("/login"));},[router]);
   const t=usage?.totals;
@@ -68,6 +83,12 @@ export default function AIUsagePage(){
           {budgetMessage&&<div className={budgetMessage.includes("saved")?"model-alert model-alert-success":"model-alert model-alert-error"}>{budgetMessage}</div>}
         </form>}
       </section>
+      {unknownReservations.length>0&&<section className="registry-panel model-panel usage-table-panel">
+        <div className="model-section-heading"><div className="model-section-icon"><Coins size={17}/></div><div><h2>Provider cost reconciliation</h2><p>Unknown or unreported costs remain reserved until you reconcile them against provider billing.</p></div></div>
+        <div className="usage-table-wrap"><table className="usage-table"><thead><tr><th>PROJECT / AGENT</th><th>RESERVED</th><th>EST. USED</th><th>ACTUAL COST USD</th><th></th></tr></thead><tbody>
+          {unknownReservations.map(row=><tr key={row.id}><td>{row.project_name}<br/><small>{row.agent_name}</small></td><td>{money(row.reserved_amount_usd)}</td><td>{money(row.estimated_usage_usd)}</td><td><input aria-label={"Actual cost for reservation "+row.id} type="number" min="0" step="0.00000001" value={reconcileValues[row.id]||""} onChange={e=>setReconcileValues(current=>({...current,[row.id]:e.target.value}))}/></td><td><button className="secondary-button" disabled={!reconcileValues[row.id]} onClick={()=>void reconcileReservation(row)}>Reconcile</button></td></tr>)}
+        </tbody></table></div>
+      </section>}
       {loading&&!usage?<div className="registry-empty">Loading usage records…</div>:<>
         <section className="model-overview-stats usage-stats">
           <div><span>SUCCESSFUL EXECUTIONS</span><b>{number(t?.executions||0)}</b></div>
