@@ -521,6 +521,23 @@ def start_isolated_validation(work_item):
     return work_item
 
 
+
+def cleanup_isolated_validation_ref(work_item):
+    """Best-effort deletion of the short-lived validation ref."""
+    if not work_item.validation_branch:
+        return False
+    owner, repository, api = _base(work_item.project.repository_url)
+    try:
+        _github(
+            owner, repository,
+            api + "/git/refs/heads/" + quote(work_item.validation_branch, safe="/"),
+            method="DELETE",
+        )
+        return True
+    except DevelopmentAgentError:
+        return False
+
+
 def inspect_isolated_validation(work_item):
     """Inspect Actions for the temporary ref and delete that ref after a terminal result."""
     from django.utils import timezone
@@ -567,11 +584,7 @@ def inspect_isolated_validation(work_item):
             "validation_status", "validation_run_id", "validation_run_url",
             "validation_summary", "validation_checked_at", "updated_at",
         ])
-        try:
-            _github(owner, repository, api + "/git/refs/heads/" + quote(work_item.validation_branch, safe="/"), method="DELETE")
-        except DevelopmentAgentError:
-            # A cleanup failure must not turn a passing test result into a false CI failure.
-            pass
+        cleanup_isolated_validation_ref(work_item)
         return {"state": "success", "summary": work_item.validation_summary, "run_url": work_item.validation_run_url}
 
     jobs_result = _github(owner, repository, api + "/actions/runs/" + str(run.get("id")) + "/jobs?per_page=100")
@@ -593,7 +606,7 @@ def inspect_isolated_validation(work_item):
         "validation_status", "validation_run_id", "validation_run_url",
         "validation_summary", "validation_checked_at", "updated_at",
     ])
-    _github(owner, repository, api + "/git/refs/heads/" + quote(work_item.validation_branch, safe="/"), method="DELETE")
+    cleanup_isolated_validation_ref(work_item)
     return {
         "state": "failure",
         "summary": work_item.validation_summary,
