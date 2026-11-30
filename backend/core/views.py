@@ -400,6 +400,8 @@ class DevelopmentWorkItemViewSet(viewsets.ReadOnlyModelViewSet):
         item = self.get_object()
         if item.status != DevelopmentWorkItem.Status.PROPOSED:
             return Response({"detail": "Only a proposed change set can be approved."}, status=400)
+        if item.validation_status != "success":
+            return Response({"detail": "This proposal cannot be approved until isolated validation has passed. Current validation status: %s." % item.validation_status}, status=409)
         item.approved_by = request.user
         item.approved_at = timezone.now()
         item.status = DevelopmentWorkItem.Status.APPROVED
