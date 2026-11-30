@@ -7,6 +7,8 @@ import { ArrowLeft, Bot, CheckCircle2, Clock3, ExternalLink, MonitorPlay, Play, 
 import { API_BASE, apiRequest } from "@/lib/api";
 
 type Task = { id: number; title: string; project_name: string; assigned_agent_name: string | null; status: string };
+type Project = { id: number; name: string };
+type BrowserProfile = { id: number; project: number; project_name: string; name: string; base_url: string; has_session: boolean; is_active: boolean };
 type Execution = {
   id: number;
   status: string;
@@ -23,6 +25,14 @@ type Execution = {
 export default function BrowserOperatorPage() {
   const router = useRouter();
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [profiles, setProfiles] = useState<BrowserProfile[]>([]);
+  const [profileProjectId, setProfileProjectId] = useState("");
+  const [profileName, setProfileName] = useState("");
+  const [profileBaseUrl, setProfileBaseUrl] = useState("");
+  const [profileState, setProfileState] = useState("");
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileMessage, setProfileMessage] = useState("");
   const [taskId, setTaskId] = useState("");
   const [prompt, setPrompt] = useState("");
   const [execution, setExecution] = useState<Execution | null>(null);
@@ -33,8 +43,15 @@ export default function BrowserOperatorPage() {
   const loadTasks = useCallback(async () => {
     setLoading(true);
     try {
-      const rows = await apiRequest<Task[]>("/tasks/");
+      const [rows, projectRows, profileRows] = await Promise.all([
+        apiRequest<Task[]>("/tasks/"),
+        apiRequest<Project[]>("/projects/"),
+        apiRequest<BrowserProfile[]>("/browser-profiles/"),
+      ]);
       const assigned = rows.filter((task) => task.assigned_agent_name);
+      setProjects(projectRows);
+      setProfiles(profileRows);
+      if (projectRows.length) setProfileProjectId((current) => current || String(projectRows[0].id));
       setTasks(assigned);
       if (assigned.length) setTaskId((current) => current || String(assigned[0].id));
     } catch (err) {
@@ -68,6 +85,37 @@ export default function BrowserOperatorPage() {
     }
   }
 
+  async function createBrowserProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setProfileMessage("");
+    setProfileSaving(true);
+    try {
+      let storageState: unknown;
+      if (profileState.trim()) {
+        storageState = JSON.parse(profileState);
+      }
+      const payload: Record<string, unknown> = {
+        project: Number(profileProjectId),
+        name: profileName.trim(),
+        base_url: profileBaseUrl.trim(),
+      };
+      if (storageState !== undefined) payload.storage_state = storageState;
+      await apiRequest<BrowserProfile>("/browser-profiles/", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      setProfiles(await apiRequest<BrowserProfile[]>("/browser-profiles/"));
+      setProfileName("");
+      setProfileBaseUrl("");
+      setProfileState("");
+      setProfileMessage("Browser profile saved. Session data is encrypted on the server.");
+    } catch (err) {
+      setProfileMessage(err instanceof Error ? err.message : "Unable to save browser profile. Check the JSON and allowlisted HTTPS domain.");
+    } finally {
+      setProfileSaving(false);
+    }
+  }
+
   async function refreshExecution() {
     if (!execution) return;
     try {
@@ -91,6 +139,33 @@ export default function BrowserOperatorPage() {
 
         <div className="browser-safety-strip"><ShieldCheck size={18}/><div><b>Chairman-controlled execution</b><span>Only allowlisted HTTPS domains can be opened. Click, fill, select and keyboard actions pause for your approval.</span></div></div>
 
+
+        <section className="registry-panel browser-command-panel">
+          <div className="registry-toolbar"><div><h2>Project browser profiles</h2><p>Keep ERP login sessions separate for each project. Session cookies are password-equivalent secrets.</p></div><span className="muted-label">ENCRYPTED SESSION STORE</span></div>
+          <div className="browser-results">
+            {profiles.map((profile) => <div className="browser-result-row" key={profile.id}>
+              <b>{profile.project_name} · {profile.name}</b>
+              <p>{profile.base_url}</p>
+              <small>{profile.has_session ? "Authenticated session stored" : "No session stored yet"} · {profile.is_active ? "Active" : "Inactive"}</small>
+            </div>)}
+            {profiles.length === 0 && <div className="registry-empty"><ShieldCheck size={20}/><span>No browser profiles configured yet.</span></div>}
+          </div>
+          <form className="browser-command-form" onSubmit={createBrowserProfile}>
+            <label htmlFor="profile-project">Project</label>
+            <select id="profile-project" value={profileProjectId} onChange={(event) => setProfileProjectId(event.target.value)} required>
+              {projects.map((project) => <option value={project.id} key={project.id}>{project.name}</option>)}
+            </select>
+            <label htmlFor="profile-name">Profile name</label>
+            <input id="profile-name" value={profileName} onChange={(event) => setProfileName(event.target.value)} required placeholder="Odoo sandbox login"/>
+            <label htmlFor="profile-url">ERP base URL</label>
+            <input id="profile-url" type="url" value={profileBaseUrl} onChange={(event) => setProfileBaseUrl(event.target.value)} required placeholder="https://erp.example.com"/>
+            <label htmlFor="profile-state">Playwright storage state JSON (optional)</label>
+            <textarea id="profile-state" value={profileState} onChange={(event) => setProfileState(event.target.value)} rows={4} placeholder='{"cookies":[],"origins":[]}'/>
+            <div className="browser-form-hint"><ShieldCheck size={14}/> Use a storage-state export from a trusted local browser. Never paste passwords or cookies into a task prompt. The server encrypts the session and never returns it from the API.</div>
+            {profileMessage && <div className="registry-error">{profileMessage}</div>}
+            <div className="browser-form-actions"><span>HTTPS allowlist enforced · project scoped</span><button className="primary-button" type="submit" disabled={profileSaving || !profileProjectId || !profileName.trim() || !profileBaseUrl.trim()}>{profileSaving ? "Saving…" : "Save browser profile"}</button></div>
+          </form>
+        </section>
         <section className="registry-panel browser-command-panel">
           <div className="registry-toolbar"><div><h2>New browser workflow</h2><p>Choose a task with an assigned active agent and describe exactly what should happen.</p></div><span className="muted-label">AI PLANNED · PLAYWRIGHT EXECUTED</span></div>
           {error && <div className="registry-error">{error}</div>}
