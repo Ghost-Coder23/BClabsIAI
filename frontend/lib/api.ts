@@ -39,7 +39,7 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
 }
 
 export async function signIn(username: string, password: string) {
-  return apiRequest<{ authenticated: boolean; user: { username: string; is_staff: boolean } }>(
+  return apiRequest<{ authenticated: boolean; user: { username: string; is_staff: boolean; is_client:boolean; client_accounts:Array<{id:number;name:string;slug:string;role:string}> } }>(
     "/auth/login/",
     { method: "POST", body: JSON.stringify({ username, password }) },
   );
