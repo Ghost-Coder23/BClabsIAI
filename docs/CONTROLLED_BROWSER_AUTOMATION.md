@@ -24,7 +24,6 @@ BROWSER_ALLOWED_DOMAINS=erp.your-company.example
 BROWSER_ACTION_TIMEOUT_MS=10000
 BROWSER_MAX_ACTIONS=15
 BROWSER_MAX_TEXT_CHARS=6000
-BROWSER_STORAGE_STATE_PATH=/app/browser_data/storage_state.json
 BROWSER_EVIDENCE_DIR=/app/browser_evidence
 ```
 
@@ -41,14 +40,15 @@ The worker must be running for queued browser jobs to execute. The backend and w
 
 ### Authenticated ERP sessions
 
-The worker can load a Playwright storage-state JSON file from `BROWSER_STORAGE_STATE_PATH`. This file may contain session cookies and tokens and must be treated like a password:
-- Generate it only from an authorized test account and the approved ERP domain.
-- Place it in the mounted `browser_data` volume on the worker host.
-- Never commit it, paste it into chat, or store it in ordinary project/task fields.
-- Rotate the ERP session if the file is exposed.
+Use the Chairman UI at `/browser` → **Project browser profiles**:
+- Select the project, give the profile a name, and enter the exact HTTPS ERP base URL.
+- Optionally import a Playwright storage-state JSON object with `cookies` and `origins` arrays.
+- The profile API accepts the session state only on create/update. It encrypts the JSON with the same `AI_ENCRYPTION_KEY` used for provider keys; GET responses return only `has_session`, never cookies or tokens.
+- Browser execution selects an active profile only when both the project and target hostname match. Session state is saved back encrypted after execution, allowing an authorized login flow to establish a session.
+- Keep the encryption key stable and back it up securely. If it is lost, saved provider keys and browser sessions cannot be decrypted.
+- Treat imported storage-state JSON as a password. Never paste it into chat, task prompts, Git, or ordinary project fields. Use a dedicated low-privilege ERP sandbox account and rotate sessions if exposed.
 
-There is not yet a Chairman UI for creating, importing, rotating or inspecting browser profiles. Until that is built, authenticated ERP workflows require an operator to provision the storage-state file securely on the deployment host. If no state file exists, the browser opens an unauthenticated session.
-
+The old worker-wide `BROWSER_STORAGE_STATE_PATH` setting is no longer used. Browser sessions are project-scoped in the database.
 ## Enable an agent
 
 In the agent configuration, add only the tools that agent needs to its `allowed_tools` JSON list. Example:
@@ -96,8 +96,8 @@ The evidence endpoint only serves a screenshot or PDF already recorded against t
 ## Current limitations
 
 This is the first controlled vertical slice, not a production-ready autonomous ERP operator:
-- Browser profiles are currently a single configured storage-state file per worker deployment, not isolated per client/project/user.
-- There is no UI yet for browser profile setup or session renewal.
+- Browser profiles are project-scoped and encrypted, but they are not yet user/tenant-scoped; the current product remains staff-only.
+- The profile UI supports creation/import and session status, but does not yet provide explicit rotation, deletion, or a live session-health check.
 - The browser runs headlessly in the worker; it does not attach to a user's already-open desktop browser.
 - The tool registry supports a small set of semantic actions. Complex widgets, file upload/download, multi-tab workflows and application-specific ERP APIs are not implemented.
 - A website may change its layout and cause a locator to fail. The worker stops on the first failed action and records the result; it does not silently claim success.
@@ -106,8 +106,8 @@ This is the first controlled vertical slice, not a production-ready autonomous E
 
 ## Next implementation steps
 
-1. Build a Chairman browser-profile manager with encrypted per-project storage states and session health checks.
-2. Add a review screen that displays the exact planned actions, parameters, and screenshots before approval.
-3. Add protected evidence download and browser session audit events.
+1. Add adaptive page observation and re-planning between browser actions, with bounded step/time budgets.
+2. Add a review screen that displays exact planned actions, parameters, and screenshots before approval.
+3. Add browser-profile rotation/deletion, session-health checks, and profile-specific audit events.
 4. Add a sandbox ERP test fixture and an end-to-end Playwright test covering create, confirm and print.
 5. Add idempotency/duplicate-action protections for ERP operations before enabling production workflows.
