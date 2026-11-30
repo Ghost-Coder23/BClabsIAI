@@ -146,6 +146,13 @@ class ClientSubscriptionSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Grace period cannot exceed 30 days.")
         return value
 
+    def validate(self, attrs):
+        start = attrs.get("current_period_start", getattr(self.instance, "current_period_start", None))
+        end = attrs.get("current_period_end", getattr(self.instance, "current_period_end", None))
+        if start and end and end <= start:
+            raise serializers.ValidationError({"current_period_end": "Period end must be after period start."})
+        return attrs
+
 
 class InvoiceLineSerializer(serializers.ModelSerializer):
     class Meta:
@@ -184,6 +191,10 @@ class InvoiceSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"lines": "At least one invoice line is required."})
         if attrs.get("tax_amount", 0) < 0:
             raise serializers.ValidationError({"tax_amount": "Tax cannot be negative."})
+        issue_date = attrs.get("issue_date", getattr(self.instance, "issue_date", None))
+        due_date = attrs.get("due_date", getattr(self.instance, "due_date", None))
+        if issue_date and due_date and due_date < issue_date:
+            raise serializers.ValidationError({"due_date": "Due date cannot be earlier than issue date."})
         subscription = attrs.get("subscription")
         client = attrs.get("client")
         if subscription and client and subscription.client_id != client.id:
@@ -204,8 +215,10 @@ class InvoiceSerializer(serializers.ModelSerializer):
 
     def update(self, instance, validated_data):
         lines = validated_data.pop("lines", None)
-        if instance.status != Invoice.Status.DRAFT and (lines is not None or "tax_amount" in validated_data):
-            raise serializers.ValidationError("Issued invoices cannot have their line items or tax changed.")
+        if instance.status != Invoice.Status.DRAFT:
+            allowed = {"due_date", "notes"}
+            if lines is not None or set(validated_data) - allowed:
+                raise serializers.ValidationError("Only the due date and notes can be changed after an invoice is issued.")
         for field, value in validated_data.items():
             setattr(instance, field, value)
         if lines is not None:
