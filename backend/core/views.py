@@ -3,7 +3,7 @@ from pathlib import Path
 
 from django.conf import settings
 from django.http import FileResponse
-from django.db import connection
+from django.db import connection, transaction
 from django.db.models import Count, Sum, Avg
 from django.utils import timezone
 from django.http import JsonResponse
@@ -12,8 +12,8 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, BrowserProfile, BudgetPolicy, Department, DevelopmentWorkItem, Project, Task
-from .serializers import AIModelSerializer, AIProviderSerializer, AgentExecutionEventSerializer, AgentExecutionSerializer, AgentSerializer, BrowserProfileSerializer, BudgetPolicySerializer, DepartmentSerializer, DevelopmentWorkItemEventSerializer, DevelopmentWorkItemSerializer, ProjectSerializer, TaskSerializer
+from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, BrowserProfile, BudgetPolicy, BudgetReservation, Department, DevelopmentWorkItem, Project, Task
+from .serializers import AIModelSerializer, AIProviderSerializer, AgentExecutionEventSerializer, AgentExecutionSerializer, AgentSerializer, BrowserProfileSerializer, BudgetPolicySerializer, BudgetReconciliationSerializer, BudgetReservationSerializer, DepartmentSerializer, DevelopmentWorkItemEventSerializer, DevelopmentWorkItemSerializer, ProjectSerializer, TaskSerializer
 from .audit import record_execution_event
 
 
@@ -53,6 +53,51 @@ def budget_policy(request):
         "policy": BudgetPolicySerializer(serializer.instance).data,
         "usage": budget_snapshot(),
     })
+
+
+class BudgetReservationViewSet(viewsets.ReadOnlyModelViewSet):
+    queryset = BudgetReservation.objects.select_related("project", "execution", "execution__agent").all()
+    serializer_class = BudgetReservationSerializer
+    permission_classes = (AdminWritePermission,)
+    http_method_names = ["get", "post", "head", "options"]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        status = self.request.query_params.get("status")
+        project_id = self.request.query_params.get("project")
+        if status in BudgetReservation.Status.values:
+            queryset = queryset.filter(status=status)
+        if project_id:
+            queryset = queryset.filter(project_id=project_id)
+        return queryset
+
+    @action(detail=True, methods=["post"])
+    def reconcile(self, request, pk=None):
+        serializer = BudgetReconciliationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        with transaction.atomic():
+            reservation = BudgetReservation.objects.select_for_update().select_related(
+                "execution", "project"
+            ).get(pk=pk)
+            if reservation.status != BudgetReservation.Status.UNKNOWN:
+                return Response({"detail": "Only unknown-cost reservations can be reconciled."}, status=409)
+            actual_cost = serializer.validated_data["actual_cost_usd"]
+            reservation.actual_cost_usd = actual_cost
+            reservation.status = BudgetReservation.Status.SETTLED
+            reservation.settled_at = timezone.now()
+            reservation.save(update_fields=["actual_cost_usd", "status", "settled_at"])
+            record_execution_event(
+                reservation.execution,
+                AgentExecutionEvent.EventType.BUDGET_RECONCILED,
+                "Chairman reconciled the execution cost against provider billing.",
+                actor=request.user,
+                details={
+                    "actual_cost_usd": str(actual_cost),
+                    "reserved_amount_usd": str(reservation.reserved_amount_usd),
+                    "note": serializer.validated_data.get("note", ""),
+                },
+            )
+        return Response(BudgetReservationSerializer(reservation).data)
 
 
 class DepartmentViewSet(viewsets.ModelViewSet):
