@@ -285,3 +285,66 @@ class DevelopmentCommitTests(SimpleTestCase):
         update_ref = mocked_github.call_args_list[-1]
         self.assertEqual(update_ref.args[2], "/repos/example/repo/git/refs/heads/main")
         self.assertFalse(update_ref.kwargs["payload"]["force"])
+
+
+class DevelopmentCITaskTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="ci-chairman", password="test-only", is_staff=True,
+        )
+        self.project = Project.objects.create(
+            name="CI repair project", slug="ci-repair-project",
+            repository_url="https://github.com/example/repo", created_by=self.user,
+        )
+        self.item = DevelopmentWorkItem.objects.create(
+            project=self.project,
+            requested_by=self.user,
+            task_description="Fix the dashboard heading",
+            status=DevelopmentWorkItem.Status.APPLIED,
+            commit_sha="failedcommit",
+            patch_files=[{
+                "path": "frontend/app/page.tsx",
+                "original_sha": "oldsha",
+                "original_content": "old",
+                "proposed_content": "new",
+            }],
+        )
+
+    @patch("core.tasks.generate_development_proposal.delay")
+    @patch("core.services.github_development.inspect_development_ci")
+    def test_failed_ci_creates_bounded_repair_proposal_not_a_commit(self, mocked_ci, mocked_generate):
+        mocked_ci.return_value = {
+            "state": "failure",
+            "summary": "GitHub Actions failed.",
+            "failed_jobs": ["Frontend lint"],
+            "failure_context": "ESLint reported an unused variable.",
+        }
+        from .tasks import monitor_development_ci
+
+        result = monitor_development_ci.run(self.item.pk)
+
+        self.assertEqual(result, "not_started")
+        repair = DevelopmentWorkItem.objects.get(parent_work_item=self.item)
+        self.assertEqual(repair.repair_attempt, 1)
+        self.assertEqual(repair.status, DevelopmentWorkItem.Status.QUEUED)
+        self.assertEqual(repair.requested_paths, ["frontend/app/page.tsx"])
+        self.assertIn("ESLint reported an unused variable", repair.task_description)
+        mocked_generate.assert_called_once_with(repair.pk)
+
+    @patch("core.tasks.generate_development_proposal.delay")
+    @patch("core.services.github_development.inspect_development_ci")
+    def test_ci_repair_stops_after_two_attempts(self, mocked_ci, mocked_generate):
+        self.item.repair_attempt = 2
+        self.item.save(update_fields=["repair_attempt"])
+        mocked_ci.return_value = {
+            "state": "failure",
+            "summary": "GitHub Actions failed.",
+            "failed_jobs": ["Backend tests"],
+            "failure_context": "Test failure",
+        }
+        from .tasks import monitor_development_ci
+
+        monitor_development_ci.run(self.item.pk)
+
+        self.assertFalse(DevelopmentWorkItem.objects.filter(parent_work_item=self.item).exists())
+        mocked_generate.assert_not_called()
