@@ -492,10 +492,23 @@ def start_isolated_validation(work_item):
     commit_sha = commit.get("sha")
     if not commit_sha:
         raise DevelopmentAgentError("GitHub did not create the isolated validation commit.")
-    _github(owner, repository, api + "/git/refs", method="POST", payload={
-        "ref": "refs/heads/" + branch,
-        "sha": commit_sha,
-    })
+    try:
+        existing = _github(
+            owner, repository,
+            api + "/git/ref/heads/" + quote(branch, safe="/"),
+        )
+        existing_sha = existing.get("object", {}).get("sha")
+        if existing_sha:
+            commit_sha = existing_sha
+        else:
+            raise DevelopmentAgentError("Validation ref did not return a commit.")
+    except DevelopmentAgentError as exc:
+        if "was not found" not in str(exc).lower():
+            raise
+        _github(owner, repository, api + "/git/refs", method="POST", payload={
+            "ref": "refs/heads/" + branch,
+            "sha": commit_sha,
+        })
     work_item.validation_status = "pending"
     work_item.validation_branch = branch
     work_item.validation_commit_sha = commit_sha
@@ -554,7 +567,11 @@ def inspect_isolated_validation(work_item):
             "validation_status", "validation_run_id", "validation_run_url",
             "validation_summary", "validation_checked_at", "updated_at",
         ])
-        _github(owner, repository, api + "/git/refs/heads/" + quote(work_item.validation_branch, safe="/"), method="DELETE")
+        try:
+            _github(owner, repository, api + "/git/refs/heads/" + quote(work_item.validation_branch, safe="/"), method="DELETE")
+        except DevelopmentAgentError:
+            # A cleanup failure must not turn a passing test result into a false CI failure.
+            pass
         return {"state": "success", "summary": work_item.validation_summary, "run_url": work_item.validation_run_url}
 
     jobs_result = _github(owner, repository, api + "/actions/runs/" + str(run.get("id")) + "/jobs?per_page=100")
