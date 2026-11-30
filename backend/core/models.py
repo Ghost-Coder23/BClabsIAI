@@ -286,3 +286,46 @@ class AIModel(models.Model):
 
     def __str__(self):
         return f"{self.provider.name}: {self.display_name or self.model_id}"
+
+
+class DevelopmentWorkItem(models.Model):
+    class Status(models.TextChoices):
+        QUEUED = "queued", "Queued"
+        GENERATING = "generating", "Generating proposal"
+        PROPOSED = "proposed", "Awaiting Chairman review"
+        APPROVED = "approved", "Approved"
+        APPLYING = "applying", "Applying changes"
+        APPLIED = "applied", "Committed"
+        REJECTED = "rejected", "Rejected"
+        STALE = "stale", "Repository changed"
+        FAILED = "failed", "Failed"
+
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="development_work_items")
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="development_work_items")
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="approved_development_work_items",
+    )
+    task_description = models.TextField()
+    base_branch = models.CharField(max_length=120, default="main")
+    base_commit_sha = models.CharField(max_length=40, blank=True)
+    commit_sha = models.CharField(max_length=40, blank=True)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.QUEUED)
+    requested_paths = models.JSONField(default=list, blank=True)
+    patch_files = models.JSONField(default=list, blank=True)
+    summary = models.TextField(blank=True)
+    rationale = models.TextField(blank=True)
+    diff_text = models.TextField(blank=True)
+    provider = models.CharField(max_length=80, blank=True)
+    model = models.CharField(max_length=160, blank=True)
+    error_message = models.TextField(blank=True)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    applied_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+
+    def __str__(self):
+        return f"Development request #{self.pk} — {self.project.name} — {self.status}"
