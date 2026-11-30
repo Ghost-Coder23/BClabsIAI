@@ -121,6 +121,8 @@ class BrowserRuntimeGuardTests(SimpleTestCase):
         self.assertEqual(results[0]["status"], "completed")
         self.assertEqual(results[0]["url"], "https://erp.example.com/web")
         self.assertEqual(results[0]["title"], "Test ERP")
+        self.assertEqual(results[0]["current_url"], "https://erp.example.com/web")
+        self.assertEqual(results[0]["observation"], "Purchasing dashboard")
 
     @override_settings(
         BROWSER_ALLOWED_DOMAINS=["erp.example.com"],
@@ -142,3 +144,26 @@ class BrowserRuntimeGuardTests(SimpleTestCase):
         self.assertEqual(results[0]["status"], "failed")
         self.assertTrue(results[0]["error"])
         self.assertEqual(manager.browser.context.page.url, "about:blank")
+
+    @override_settings(
+        BROWSER_ALLOWED_DOMAINS=["erp.example.com"],
+        BROWSER_EVIDENCE_DIR="/tmp/bclabs-browser-runtime-test",
+        BROWSER_ACTION_TIMEOUT_MS=1000,
+        BROWSER_MAX_TEXT_CHARS=1000,
+    )
+    @patch("playwright.sync_api.sync_playwright")
+    def test_adaptive_resume_observes_current_page_and_preserves_global_step_number(self, sync_playwright):
+        manager = FakePlaywrightManager()
+        sync_playwright.return_value = manager
+
+        results = run_browser_plan(
+            {"actions": [{"tool": "browser.extract_text"}]},
+            execution_id=703,
+            start_url="https://erp.example.com/web",
+            step_offset=4,
+        )
+
+        self.assertEqual(results[0]["status"], "completed")
+        self.assertEqual(results[0]["step"], 5)
+        self.assertEqual(results[0]["current_url"], "https://erp.example.com/web")
+        self.assertEqual(results[0]["observation"], "Purchasing dashboard")
