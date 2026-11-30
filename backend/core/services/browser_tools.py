@@ -194,12 +194,22 @@ def run_browser_plan(plan, execution_id, project_id=None, start_url=None, step_o
                         detail["title"] = page.title()[:200]
                     elif tool == "browser.click":
                         locator = page.get_by_text(action["text"], exact=True) if action.get("text") else page.get_by_role(action["role"], name=action["name"])
-                        locator.first.click()
+                        matches = locator.count()
+                        if matches != 1:
+                            raise BrowserToolError(f"Click target must match exactly one element; found {matches}.")
+                        locator.click()
                     elif tool == "browser.fill":
                         locator = page.get_by_label(action["label"]) if action.get("label") else page.get_by_placeholder(action["placeholder"])
+                        matches = locator.count()
+                        if matches != 1:
+                            raise BrowserToolError(f"Fill target must match exactly one field; found {matches}.")
                         locator.fill(action["value"])
                     elif tool == "browser.select":
-                        page.get_by_label(action["label"]).select_option(label=action["value"])
+                        locator = page.get_by_label(action["label"])
+                        matches = locator.count()
+                        if matches != 1:
+                            raise BrowserToolError(f"Select target must match exactly one field; found {matches}.")
+                        locator.select_option(label=action["value"])
                     elif tool == "browser.press":
                         page.keyboard.press(action["key"])
                     elif tool == "browser.wait":
