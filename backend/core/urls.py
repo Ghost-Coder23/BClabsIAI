@@ -1,11 +1,12 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
-from .views import AIModelViewSet, AIProviderViewSet, AgentExecutionViewSet, AgentViewSet, DepartmentViewSet, ProjectViewSet, TaskViewSet, command_summary, health, usage_summary
+from .views import AIModelViewSet, AIProviderViewSet, AgentExecutionViewSet, AgentViewSet, BrowserProfileViewSet, DepartmentViewSet, ProjectViewSet, TaskViewSet, command_summary, health, usage_summary
 
 router = DefaultRouter()
 router.register("departments", DepartmentViewSet, basename="department")
 router.register("agents", AgentViewSet, basename="agent")
 router.register("projects", ProjectViewSet, basename="project")
+router.register("browser-profiles", BrowserProfileViewSet, basename="browser-profile")
 router.register("tasks", TaskViewSet, basename="task")
 router.register("executions", AgentExecutionViewSet, basename="execution")
 router.register("ai-providers", AIProviderViewSet, basename="ai-provider")
