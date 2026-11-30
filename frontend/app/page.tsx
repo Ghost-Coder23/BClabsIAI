@@ -22,9 +22,12 @@ export default function Home() {
   const [health,setHealth] = useState<Health|null>(null);
   const [healthError,setHealthError] = useState(false);
   useEffect(() => {
-    apiRequest<{authenticated:boolean}>("/auth/me/")
-      .then(()=>apiRequest<Summary>("/command-summary/"))
-      .then(setSummary)
+    apiRequest<{authenticated:boolean;user:{is_staff:boolean}}>("/auth/me/")
+      .then(session=>{
+        if(!session.user.is_staff){router.replace("/portal");return null;}
+        return apiRequest<Summary>("/command-summary/");
+      })
+      .then(data=>{if(data)setSummary(data);})
       .catch(()=>router.replace("/login"));
     const base = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api";
     fetch(`${base}/health/`).then(r => { if(!r.ok) throw new Error("API unavailable"); return r.json(); })
