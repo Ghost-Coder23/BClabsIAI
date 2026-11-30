@@ -106,7 +106,6 @@ class BrowserRuntimeGuardTests(SimpleTestCase):
         BROWSER_EVIDENCE_DIR="/tmp/bclabs-browser-runtime-test",
         BROWSER_ACTION_TIMEOUT_MS=1000,
         BROWSER_MAX_TEXT_CHARS=1000,
-        BROWSER_STORAGE_STATE_PATH="",
     )
     @patch("playwright.sync_api.sync_playwright")
     def test_allowlisted_navigation_runs_without_guard_errors(self, sync_playwright):
