@@ -10,12 +10,16 @@ type PortalMe = { username:string; clients:Client[] };
 type Project = { id:number; name:string; description:string; client_account_id:number; status:string; target_date:string|null; updated_at:string };
 type Ticket = { id:number; client:number; client_name:string; project:number|null; project_name:string|null; subject:string; description:string; status:string; priority:string; created_at:string; updated_at:string; message_count:number };
 type Message = { id:number; author_username:string|null; body:string; is_internal:boolean; created_at:string };
+type PortalInvoice={id:number;number:string;client:number;client_name:string;status:string;issue_date:string;due_date:string;total_amount:string;amount_paid:string};
+type PortalSubscription={id:number;client:number;client_name:string;plan_name:string;status:string;current_period_end:string;grace_period_days:number};
 
 export default function ClientPortalPage(){
   const router=useRouter();
   const [me,setMe]=useState<PortalMe|null>(null);
   const [projects,setProjects]=useState<Project[]>([]);
   const [tickets,setTickets]=useState<Ticket[]>([]);
+  const [invoices,setInvoices]=useState<PortalInvoice[]>([]);
+  const [subscriptions,setSubscriptions]=useState<PortalSubscription[]>([]);
   const [messages,setMessages]=useState<Message[]>([]);
   const [clientId,setClientId]=useState<number|null>(null);
   const [selectedTicket,setSelectedTicket]=useState<number|null>(null);
@@ -35,8 +39,10 @@ export default function ClientPortalPage(){
         apiRequest<PortalMe>("/portal/me/"),
         apiRequest<Project[]>("/portal/projects/"),
         apiRequest<Ticket[]>("/portal/tickets/"),
+        apiRequest<PortalInvoice[]>("/portal/invoices/"),
+        apiRequest<PortalSubscription[]>("/portal/subscriptions/"),
       ]);
-      setMe(identity);setProjects(projectRows);setTickets(ticketRows);
+      setMe(identity);setProjects(projectRows);setTickets(ticketRows);setInvoices(invoiceRows);setSubscriptions(subscriptionRows);
       setClientId(current=>current??identity.clients[0]?.id??null);
       setSelectedTicket(current=>current??ticketRows[0]?.id??null);
     }catch(e){const message=e instanceof Error?e.message:"Could not load the client portal.";setError(message);if(message.includes("401")||message.includes("403"))router.replace("/login");}
@@ -85,6 +91,17 @@ export default function ClientPortalPage(){
           <div style={{padding:"14px 18px",display:"flex",gap:8,flexWrap:"wrap"}}>
             {me?.clients.map(client=><button key={client.id} className={clientId===client.id?"primary-button":"secondary-button"} onClick={()=>setClientId(client.id)}>{client.name} · {client.role}</button>)}
           </div>
+        </section>
+        <section className="registry-panel model-panel usage-table-panel">
+          <div className="model-section-heading"><div className="model-section-icon"><ShieldCheck size={17}/></div><div><h2>Billing & subscriptions</h2><p>View invoices and the service access period for your organization.</p></div></div>
+          <div className="usage-table-wrap"><table className="usage-table"><thead><tr><th>PLAN</th><th>STATUS</th><th>ACCESS THROUGH</th><th>GRACE</th></tr></thead><tbody>
+            {subscriptions.filter(item=>item.client===clientId).map(item=><tr key={item.id}><td>{item.plan_name}</td><td>{item.status.replaceAll("_"," ")}</td><td>{new Date(item.current_period_end).toLocaleDateString()}</td><td>{item.grace_period_days} days</td></tr>)}
+            {subscriptions.filter(item=>item.client===clientId).length===0&&<tr><td colSpan={4}>No subscription has been assigned to this account yet.</td></tr>}
+          </tbody></table></div>
+          <div className="usage-table-wrap"><table className="usage-table"><thead><tr><th>INVOICE</th><th>ISSUED</th><th>DUE</th><th>TOTAL</th><th>PAID</th><th>STATUS</th></tr></thead><tbody>
+            {invoices.filter(item=>item.client===clientId).map(item=><tr key={item.id}><td>{item.number}</td><td>{item.issue_date}</td><td>{item.due_date}</td><td>{"$"+Number(item.total_amount).toFixed(2)}</td><td>{"$"+Number(item.amount_paid).toFixed(2)}</td><td>{item.status}</td></tr>)}
+            {invoices.filter(item=>item.client===clientId).length===0&&<tr><td colSpan={6}>No issued invoices yet.</td></tr>}
+          </tbody></table></div>
         </section>
         <div className="usage-breakdown">
           <section className="registry-panel model-panel">
