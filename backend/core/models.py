@@ -301,6 +301,8 @@ class DevelopmentWorkItem(models.Model):
         FAILED = "failed", "Failed"
 
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="development_work_items")
+    parent_work_item = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="repair_work_items")
+    repair_attempt = models.PositiveSmallIntegerField(default=0)
     requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="development_work_items")
     approved_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
@@ -319,6 +321,12 @@ class DevelopmentWorkItem(models.Model):
     provider = models.CharField(max_length=80, blank=True)
     model = models.CharField(max_length=160, blank=True)
     error_message = models.TextField(blank=True)
+    ci_status = models.CharField(max_length=20, default="not_started")
+    ci_run_id = models.PositiveBigIntegerField(null=True, blank=True)
+    ci_run_url = models.URLField(blank=True)
+    ci_conclusion = models.CharField(max_length=32, blank=True)
+    ci_summary = models.TextField(blank=True)
+    ci_checked_at = models.DateTimeField(null=True, blank=True)
     approved_at = models.DateTimeField(null=True, blank=True)
     applied_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
