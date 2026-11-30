@@ -6,6 +6,22 @@ from django.views.decorators.csrf import ensure_csrf_cookie, csrf_protect
 from django.views.decorators.http import require_GET, require_POST
 
 
+def _session_user_payload(user):
+    memberships = user.client_memberships.filter(
+        is_active=True, client__status="active"
+    ).select_related("client")
+    clients = [
+        {"id": item.client_id, "name": item.client.name, "slug": item.client.slug, "role": item.role}
+        for item in memberships
+    ]
+    return {
+        "username": user.get_username(),
+        "is_staff": user.is_staff,
+        "is_client": bool(clients),
+        "client_accounts": clients,
+    }
+
+
 @require_GET
 @ensure_csrf_cookie
 def csrf_cookie(request):
@@ -26,14 +42,16 @@ def session_login(request):
         return JsonResponse({"detail": "Username and password are required."}, status=400)
 
     user = authenticate(request, username=username, password=password)
-    if user is None or not user.is_active or not user.is_staff:
+    if user is None or not user.is_active:
+        return JsonResponse({"detail": "Invalid credentials or insufficient access."}, status=401)
+    if not user.is_staff and not user.client_memberships.filter(is_active=True, client__status="active").exists():
         return JsonResponse({"detail": "Invalid credentials or insufficient access."}, status=401)
 
     login(request, user)
     request.session.set_expiry(60 * 60 * 8)
     return JsonResponse({
         "authenticated": True,
-        "user": {"username": user.get_username(), "is_staff": user.is_staff},
+        "user": _session_user_payload(user),
     })
 
 
@@ -46,9 +64,11 @@ def session_logout(request):
 
 @require_GET
 def session_me(request):
-    if not request.user.is_authenticated or not request.user.is_staff:
+    if not request.user.is_authenticated:
+        return JsonResponse({"authenticated": False}, status=401)
+    if not request.user.is_staff and not request.user.client_memberships.filter(is_active=True, client__status="active").exists():
         return JsonResponse({"authenticated": False}, status=401)
     return JsonResponse({
         "authenticated": True,
-        "user": {"username": request.user.get_username(), "is_staff": request.user.is_staff},
+        "user": _session_user_payload(request.user),
     })
