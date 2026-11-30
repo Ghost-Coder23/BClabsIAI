@@ -54,7 +54,7 @@ def _advance_period(value, interval):
 
 @transaction.atomic
 def confirm_payment(payment_id, actor):
-    payment = Payment.objects.select_for_update().select_related(
+    payment = Payment.objects.select_for_update(of=("self",)).select_related(
         "invoice", "invoice__client", "invoice__subscription", "invoice__subscription__plan"
     ).get(pk=payment_id)
     if payment.status == Payment.Status.CONFIRMED:
