@@ -175,6 +175,14 @@ class AgentExecutionViewSet(viewsets.ModelViewSet):
             execution_mode=execution_mode,
             status=AgentExecution.Status.AWAITING_APPROVAL if approval_required else AgentExecution.Status.QUEUED,
         )
+        if not approval_required:
+            from .services.budget_controls import BudgetLimitExceeded, reserve_execution_budget
+            try:
+                reserve_execution_budget(execution)
+            except BudgetLimitExceeded as exc:
+                execution.delete()
+                return Response({"detail": str(exc)}, status=402)
+
         record_execution_event(
             execution,
             AgentExecutionEvent.EventType.AWAITING_APPROVAL if approval_required else AgentExecutionEvent.EventType.QUEUED,
@@ -218,6 +226,11 @@ class AgentExecutionViewSet(viewsets.ModelViewSet):
         execution = self.get_object()
         if execution.status != AgentExecution.Status.AWAITING_APPROVAL:
             return Response({"detail": "This execution is not waiting for approval."}, status=400)
+        from .services.budget_controls import BudgetLimitExceeded, reserve_execution_budget
+        try:
+            reserve_execution_budget(execution)
+        except BudgetLimitExceeded as exc:
+            return Response({"detail": str(exc)}, status=402)
         execution.approved_by = request.user
         execution.status = AgentExecution.Status.QUEUED
         execution.save(update_fields=["approved_by", "status", "updated_at"])
