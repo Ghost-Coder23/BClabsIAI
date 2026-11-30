@@ -100,14 +100,28 @@ def _snapshot(repository_url, requested_paths, task):
             if path not in entries:
                 raise DevelopmentAgentError("Requested file does not exist on main: " + path)
     else:
-        words = set(task.lower().replace("/", " ").replace(".", " ").replace("_", " ").split())
+        task_text = task.lower()
+        words = set(task_text.replace("/", " ").replace(".", " ").replace("_", " ").split())
         candidates = []
         for path, item in entries.items():
             if _blocked(path) or int(item.get("size") or 0) > MAX_FILE_BYTES:
                 continue
-            path_words = set(path.lower().replace("/", " ").replace(".", " ").replace("_", " ").split())
-            score = len(words.intersection(path_words))
-            if path.endswith(("models.py", "views.py", "serializers.py", "urls.py", "page.tsx", "page.ts", "api.ts")):
+            lowered_path = path.lower()
+            path_words = set(lowered_path.replace("/", " ").replace(".", " ").replace("_", " ").split())
+            score = len(words.intersection(path_words)) * 2
+            if any(term in task_text for term in ("frontend", "interface", "ui", "dashboard", "page", "screen", "component")) and lowered_path.startswith("frontend/"):
+                score += 3
+            if any(term in task_text for term in ("backend", "api", "server", "endpoint", "database", "model")) and lowered_path.startswith("backend/"):
+                score += 3
+            if "project" in task_text and ("project" in lowered_path or "projects" in lowered_path):
+                score += 3
+            if "task" in task_text and ("task" in lowered_path or "projects" in lowered_path):
+                score += 2
+            if "agent" in task_text and "agent" in lowered_path:
+                score += 3
+            if "browser" in task_text and "browser" in lowered_path:
+                score += 3
+            if lowered_path.endswith(("models.py", "views.py", "serializers.py", "urls.py", "page.tsx", "page.ts", "api.ts")):
                 score += 1
             candidates.append((score, path))
         candidates.sort(key=lambda row: (-row[0], len(row[1]), row[1]))
