@@ -229,3 +229,39 @@ def apply_development_proposal(work_item_id):
         record_development_event(item, "failed", "Approved changes could not be committed.",
                                  actor=item.approved_by, details={"error": str(exc)[:500]})
         return item.status
+
+
+@shared_task
+def recover_stale_development_work_items():
+    from datetime import timedelta
+    from .models import DevelopmentWorkItem
+    from .audit import record_development_event
+    from django.conf import settings
+
+    cutoff = timezone.now() - timedelta(seconds=settings.AI_DEVELOPMENT_STALE_AFTER_SECONDS)
+    queued_ids = []
+    with transaction.atomic():
+        stale_items = DevelopmentWorkItem.objects.select_for_update(skip_locked=True).filter(
+            status__in=[DevelopmentWorkItem.Status.GENERATING, DevelopmentWorkItem.Status.APPLYING],
+            updated_at__lt=cutoff,
+        ).order_by("updated_at")[:100]
+        for item in stale_items:
+            if item.status == DevelopmentWorkItem.Status.GENERATING:
+                item.status = DevelopmentWorkItem.Status.QUEUED
+                item.error_message = "A worker stopped during analysis; the read-only proposal job was safely requeued."
+                item.save(update_fields=["status", "error_message", "updated_at"])
+                record_development_event(item, "recovered", item.error_message)
+                queued_ids.append(item.pk)
+            else:
+                item.status = DevelopmentWorkItem.Status.FAILED
+                item.error_message = (
+                    "A worker stopped while applying this approved change. The commit may or may not have reached GitHub. "
+                    "Do not retry automatically; inspect main and the commit history first."
+                )
+                item.save(update_fields=["status", "error_message", "updated_at"])
+                record_development_event(item, "manual_recovery_required", item.error_message)
+        for item_id in queued_ids:
+            transaction.on_commit(
+                lambda item_id=item_id: generate_development_proposal.delay(item_id)
+            )
+    return {"requeued_analysis": len(queued_ids), "manual_apply_inspections": len(stale_items) - len(queued_ids)}
