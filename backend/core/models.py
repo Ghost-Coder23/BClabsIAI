@@ -329,3 +329,24 @@ class DevelopmentWorkItem(models.Model):
 
     def __str__(self):
         return f"Development request #{self.pk} — {self.project.name} — {self.status}"
+
+
+class DevelopmentWorkItemEvent(models.Model):
+    work_item = models.ForeignKey(DevelopmentWorkItem, on_delete=models.CASCADE, related_name="events")
+    event_type = models.CharField(max_length=40)
+    message = models.TextField(blank=True)
+    details = models.JSONField(default=dict, blank=True)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="development_work_item_events",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+        indexes = [
+            models.Index(fields=("work_item", "created_at"), name="dev_work_event_timeline_idx"),
+        ]
+
+    def __str__(self):
+        return f"Development request #{self.work_item_id}: {self.event_type}"
