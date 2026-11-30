@@ -9,6 +9,7 @@ from .views import (
     AgentViewSet,
     BrowserProfileViewSet,
     DepartmentViewSet,
+    DevelopmentWorkItemViewSet,
     ProjectViewSet,
     TaskViewSet,
     command_summary,
@@ -23,6 +24,7 @@ router.register("projects", ProjectViewSet, basename="project")
 router.register("browser-profiles", BrowserProfileViewSet, basename="browser-profile")
 router.register("tasks", TaskViewSet, basename="task")
 router.register("executions", AgentExecutionViewSet, basename="execution")
+router.register("development-work-items", DevelopmentWorkItemViewSet, basename="development-work-item")
 router.register("ai-providers", AIProviderViewSet, basename="ai-provider")
 router.register("ai-models", AIModelViewSet, basename="ai-model")
 
