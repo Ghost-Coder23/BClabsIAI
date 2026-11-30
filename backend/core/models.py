@@ -263,6 +263,7 @@ class AgentExecutionEvent(models.Model):
         RECOVERED = "recovered", "Recovered"
         SUCCEEDED = "succeeded", "Succeeded"
         FAILED = "failed", "Failed"
+        BUDGET_RECONCILED = "budget_reconciled", "Budget reconciled"
 
     execution = models.ForeignKey(AgentExecution, on_delete=models.CASCADE, related_name="events")
     event_type = models.CharField(max_length=40, choices=EventType.choices)
