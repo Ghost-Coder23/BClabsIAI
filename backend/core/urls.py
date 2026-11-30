@@ -13,6 +13,8 @@ from .views import (
     ClientPortalViewSet,
     ClientSubscriptionViewSet,
     FinanceLedgerEntryViewSet,
+    MarketingCampaignViewSet,
+    CampaignRecipientViewSet,
     InvoiceViewSet,
     PaymentViewSet,
     ServicePlanViewSet,
@@ -43,6 +45,8 @@ router.register("subscriptions", ClientSubscriptionViewSet, basename="client-sub
 router.register("invoices", InvoiceViewSet, basename="invoice")
 router.register("payments", PaymentViewSet, basename="payment")
 router.register("finance/ledger", FinanceLedgerEntryViewSet, basename="finance-ledger")
+router.register("marketing/campaigns", MarketingCampaignViewSet, basename="marketing-campaign")
+router.register("marketing/recipients", CampaignRecipientViewSet, basename="campaign-recipient")
 router.register("browser-profiles", BrowserProfileViewSet, basename="browser-profile")
 router.register("budget/reservations", BudgetReservationViewSet, basename="budget-reservation")
 router.register("tasks", TaskViewSet, basename="task")
