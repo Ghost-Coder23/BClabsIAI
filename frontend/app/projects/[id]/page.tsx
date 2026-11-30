@@ -17,7 +17,7 @@ type Execution={id:number;task:number;agent_name:string;status:string;input_prom
 const statuses=["backlog","todo","in_progress","blocked","in_review","done","cancelled"];
 export default function ProjectDetailPage(){
  const params=useParams<{id:string}>(),router=useRouter(),id=Number(params.id);
- const [project,setProject]=useState<Project|null>(null),[tasks,setTasks]=useState<Task[]>([]),[agents,setAgents]=useState<Agent[]>([]),[executions,setExecutions]=useState<Execution[]>([]),[runningTask,setRunningTask]=useState<number|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(""),[show,setShow]=useState(false),[saving,setSaving]=useState(false);
+ const [project,setProject]=useState<Project|null>(null),[tasks,setTasks]=useState<Task[]>([]),[agents,setAgents]=useState<Agent[]>([]),[executions,setExecutions]=useState<Execution[]>([]),[milestones,setMilestones]=useState<Milestone[]>([]),[timeLogs,setTimeLogs]=useState<TimeLog[]>([]),[runningTask,setRunningTask]=useState<number|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(""),[show,setShow]=useState(false),[saving,setSaving]=useState(false);
  const [title,setTitle]=useState(""),[description,setDescription]=useState(""),[priority,setPriority]=useState("normal"),[assigned,setAssigned]=useState("");
  const [milestoneTitle,setMilestoneTitle]=useState(""),[milestoneDescription,setMilestoneDescription]=useState(""),[milestoneDue,setMilestoneDue]=useState("");
  const [timeTask,setTimeTask]=useState(""),[timeHours,setTimeHours]=useState(""),[timeDescription,setTimeDescription]=useState("");
