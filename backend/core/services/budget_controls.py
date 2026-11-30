@@ -64,7 +64,7 @@ def reserve_execution_budget(execution):
         policy = BudgetPolicy.objects.select_for_update().get(pk=policy.pk)
 
     existing = BudgetReservation.objects.select_for_update().filter(execution=execution).first()
-    if existing and existing.status != BudgetReservation.Status.RELEASED:
+    if existing and existing.status in (BudgetReservation.Status.SETTLED, BudgetReservation.Status.UNKNOWN):
         return existing
 
     project = Project.objects.select_for_update().get(pk=execution.task.project_id)
@@ -72,7 +72,7 @@ def reserve_execution_budget(execution):
     start = _month_start()
     reservations = BudgetReservation.objects.select_for_update().filter(created_at__gte=start).exclude(
         status=BudgetReservation.Status.RELEASED
-    )
+    ).exclude(execution=execution)
     global_used = _totals(reservations)
     if policy.enabled and global_used + amount > policy.monthly_budget_usd:
         raise BudgetLimitExceeded(
