@@ -17,9 +17,7 @@ class BillingError(Exception):
 
 def client_portal_entitled(client, now=None):
     now = now or timezone.now()
-    subscriptions = list(client.subscriptions.exclude(
-        status=ClientSubscription.Status.CANCELLED
-    ).exclude(status=ClientSubscription.Status.SUSPENDED))
+    subscriptions = list(client.subscriptions.all())
     if not subscriptions:
         # Newly onboarded clients can access the portal before their first paid plan is assigned.
         return True
