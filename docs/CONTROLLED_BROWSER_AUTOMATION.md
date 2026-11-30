@@ -23,6 +23,7 @@ Add these settings to the backend `.env` file (use your own ERP host; do not cop
 BROWSER_ALLOWED_DOMAINS=erp.your-company.example
 BROWSER_ACTION_TIMEOUT_MS=10000
 BROWSER_MAX_ACTIONS=15
+BROWSER_MAX_EXECUTION_SECONDS=180
 BROWSER_MAX_TEXT_CHARS=6000
 BROWSER_EVIDENCE_DIR=/app/browser_evidence
 ```
@@ -82,7 +83,7 @@ Content-Type: application/json
 }
 ```
 
-The AI planner returns a structured plan. Read-only plans can run automatically for agents whose autonomy setting permits it. Any plan containing click, fill, select or press actions moves to `awaiting_approval`. Review the returned `tool_plan` before approving. Approval queues the same execution to run the validated plan.
+The adaptive browser operator asks the model for exactly one next action at a time. After each action it reopens the saved project session, observes the current page URL/title/text, stores a bounded history, and asks the model what to do next. It does not execute a precomputed multi-action script. Read-only actions can run automatically when the agent's autonomy setting permits it. Every click, fill, select or press pauses at `awaiting_approval`; each approval authorizes only that single proposed action, not future actions. Review the pending action in `tool_plan` before approving. The loop is bounded by `BROWSER_MAX_ACTIONS` and `BROWSER_MAX_EXECUTION_SECONDS`. If the model reports that it needs information, the execution stops with a clear needs-input message rather than claiming success.
 
 The read-only event endpoint remains available at:
 
@@ -100,14 +101,16 @@ This is the first controlled vertical slice, not a production-ready autonomous E
 - The profile UI supports creation/import and session status, but does not yet provide explicit rotation, deletion, or a live session-health check.
 - The browser runs headlessly in the worker; it does not attach to a user's already-open desktop browser.
 - The tool registry supports a small set of semantic actions. Complex widgets, file upload/download, multi-tab workflows and application-specific ERP APIs are not implemented.
-- A website may change its layout and cause a locator to fail. The worker stops on the first failed action and records the result; it does not silently claim success.
+- A website may change its layout and cause a locator to fail. The adaptive loop observes after each action and can choose a different next step, but it still stops on a failed locator rather than attempting unsafe blind retries.
+- The browser context is reopened for each adaptive action using the encrypted project profile. Cookies and local storage are persisted, but in-memory JavaScript state, open tabs and transient page state are not preserved between actions.
+- The AI may still misunderstand a page or make a poor next-step choice. Treat its observation as assistance, not proof of business correctness; review each state-changing action.
 - The system has not yet been tested against a live ERP instance. Use a sandbox/test company and test records first.
 - A crash after an external action but before the result is saved can cause that action to be repeated during recovery. Do not use this first version for irreversible production operations.
 
 ## Next implementation steps
 
-1. Add adaptive page observation and re-planning between browser actions, with bounded step/time budgets.
-2. Add a review screen that displays exact planned actions, parameters, and screenshots before approval.
-3. Add browser-profile rotation/deletion, session-health checks, and profile-specific audit events.
-4. Add a sandbox ERP test fixture and an end-to-end Playwright test covering create, confirm and print.
-5. Add idempotency/duplicate-action protections for ERP operations before enabling production workflows.
+1. Add a review screen that displays exact pending action parameters and recent page observations before approval.
+2. Add browser-profile rotation/deletion, session-health checks, and profile-specific audit events.
+3. Add a sandbox ERP test fixture and an end-to-end Playwright test covering create, confirm and print.
+4. Add idempotency/duplicate-action protections for ERP operations before enabling production workflows.
+5. Strengthen outbound network controls against DNS rebinding and private-address resolution.
