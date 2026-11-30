@@ -11,9 +11,10 @@ from rest_framework import permissions, viewsets
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.exceptions import PermissionDenied
 
-from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, BrowserProfile, BudgetPolicy, BudgetReservation, Department, DevelopmentWorkItem, Project, Task
-from .serializers import AIModelSerializer, AIProviderSerializer, AgentExecutionEventSerializer, AgentExecutionSerializer, AgentSerializer, BrowserProfileSerializer, BudgetPolicySerializer, BudgetReconciliationSerializer, BudgetReservationSerializer, DepartmentSerializer, DevelopmentWorkItemEventSerializer, DevelopmentWorkItemSerializer, ProjectSerializer, TaskSerializer
+from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, BrowserProfile, BudgetPolicy, BudgetReservation, ClientAccount, ClientMembership, CRMLead, Department, DevelopmentWorkItem, Project, SupportTicket, Task, TicketMessage
+from .serializers import AIModelSerializer, AIProviderSerializer, AgentExecutionEventSerializer, AgentExecutionSerializer, AgentSerializer, BrowserProfileSerializer, BudgetPolicySerializer, BudgetReconciliationSerializer, BudgetReservationSerializer, ClientAccountSerializer, ClientMembershipSerializer, ClientTicketCreateSerializer, CRMLeadSerializer, SupportTicketSerializer, TicketMessageSerializer, TicketReplySerializer, DepartmentSerializer, DevelopmentWorkItemEventSerializer, DevelopmentWorkItemSerializer, ProjectSerializer, TaskSerializer
 from .audit import record_execution_event
 
 
@@ -98,6 +99,191 @@ class BudgetReservationViewSet(viewsets.ReadOnlyModelViewSet):
                 },
             )
         return Response(BudgetReservationSerializer(reservation).data)
+
+
+class ClientAccountViewSet(viewsets.ModelViewSet):
+    queryset = ClientAccount.objects.annotate(
+        membership_count=Count("memberships"), project_count=Count("projects")
+    ).all()
+    serializer_class = ClientAccountSerializer
+    permission_classes = (AdminWritePermission,)
+
+    def perform_create(self, serializer):
+        serializer.save(created_by=self.request.user)
+
+
+class ClientMembershipViewSet(viewsets.ModelViewSet):
+    queryset = ClientMembership.objects.select_related("client", "user").all()
+    serializer_class = ClientMembershipSerializer
+    permission_classes = (AdminWritePermission,)
+
+
+class CRMLeadViewSet(viewsets.ModelViewSet):
+    queryset = CRMLead.objects.select_related("owner", "converted_client").all()
+    serializer_class = CRMLeadSerializer
+    permission_classes = (AdminWritePermission,)
+
+    def perform_create(self, serializer):
+        serializer.save(owner=self.request.user)
+
+    @action(detail=True, methods=["post"])
+    def convert(self, request, pk=None):
+        lead = self.get_object()
+        if lead.converted_client_id:
+            return Response({"detail": "This lead has already been converted."}, status=409)
+        if lead.stage != CRMLead.Stage.WON:
+            return Response({"detail": "Only a Won lead can be converted into a client account."}, status=400)
+        with transaction.atomic():
+            client = ClientAccount.objects.create(
+                name=lead.company_name,
+                billing_email=lead.email,
+                phone=lead.phone,
+                created_by=request.user,
+            )
+            lead.converted_client = client
+            lead.save(update_fields=["converted_client", "updated_at"])
+        return Response({
+            "lead": CRMLeadSerializer(lead).data,
+            "client": ClientAccountSerializer(client).data,
+        }, status=201)
+
+
+class SupportTicketViewSet(viewsets.ModelViewSet):
+    queryset = SupportTicket.objects.select_related(
+        "client", "project", "created_by", "assigned_to"
+    ).annotate(message_count=Count("messages")).all()
+    serializer_class = SupportTicketSerializer
+    permission_classes = (AdminWritePermission,)
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        status = self.request.query_params.get("status")
+        client_id = self.request.query_params.get("client")
+        if status in SupportTicket.Status.values:
+            queryset = queryset.filter(status=status)
+        if client_id:
+            queryset = queryset.filter(client_id=client_id)
+        return queryset
+
+    def perform_create(self, serializer):
+        serializer.save(created_by=self.request.user)
+
+    @action(detail=True, methods=["get", "post"])
+    def messages(self, request, pk=None):
+        ticket = self.get_object()
+        if request.method == "GET":
+            messages = ticket.messages.select_related("author").all()
+            return Response(TicketMessageSerializer(messages, many=True).data)
+        serializer = TicketReplySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        message = TicketMessage.objects.create(
+            ticket=ticket,
+            author=request.user,
+            body=serializer.validated_data["body"],
+            is_internal=serializer.validated_data.get("is_internal", False),
+        )
+        ticket.last_response_at = timezone.now()
+        ticket.updated_at = timezone.now()
+        if not message.is_internal and ticket.status == SupportTicket.Status.OPEN:
+            ticket.status = SupportTicket.Status.IN_PROGRESS
+        ticket.save(update_fields=["last_response_at", "updated_at", "status"])
+        return Response(TicketMessageSerializer(message).data, status=201)
+
+
+class ClientPortalViewSet(viewsets.ViewSet):
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def _memberships(self, user):
+        memberships = ClientMembership.objects.select_related("client").filter(
+            user=user, is_active=True, client__status=ClientAccount.Status.ACTIVE
+        )
+        if not memberships.exists():
+            raise PermissionDenied("An active client membership is required.")
+        return memberships
+
+    def _ticket(self, user, ticket_id):
+        memberships = self._memberships(user)
+        try:
+            return SupportTicket.objects.select_related("client", "project", "created_by", "assigned_to").get(
+                pk=ticket_id, client_id__in=memberships.values("client_id")
+            )
+        except SupportTicket.DoesNotExist:
+            from rest_framework.exceptions import NotFound
+            raise NotFound("Support ticket not found.")
+
+    @action(detail=False, methods=["get"])
+    def me(self, request):
+        memberships = self._memberships(request.user)
+        return Response({
+            "username": request.user.get_username(),
+            "clients": [
+                {"id": item.client_id, "name": item.client.name, "slug": item.client.slug, "role": item.role}
+                for item in memberships
+            ],
+        })
+
+    @action(detail=False, methods=["get"])
+    def projects(self, request):
+        memberships = self._memberships(request.user)
+        projects = Project.objects.filter(
+            client_account_id__in=memberships.values("client_id")
+        ).order_by("-updated_at")
+        return Response([{
+            "id": item.id, "name": item.name, "description": item.description,
+            "status": item.status, "target_date": item.target_date,
+            "updated_at": item.updated_at,
+        } for item in projects])
+
+    @action(detail=False, methods=["get", "post"])
+    def tickets(self, request):
+        memberships = self._memberships(request.user)
+        if request.method == "GET":
+            tickets = SupportTicket.objects.filter(
+                client_id__in=memberships.values("client_id")
+            ).select_related("client", "project", "created_by", "assigned_to").annotate(
+                message_count=Count("messages")
+            )
+            return Response(SupportTicketSerializer(tickets, many=True).data)
+
+        serializer = ClientTicketCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        values = serializer.validated_data
+        if not memberships.filter(client_id=values["client"]).exists():
+            raise PermissionDenied("You do not have access to this client account.")
+        project = None
+        if values.get("project"):
+            project = Project.objects.filter(
+                pk=values["project"], client_account_id=values["client"]
+            ).first()
+            if project is None:
+                raise PermissionDenied("The selected project does not belong to this client account.")
+        ticket = SupportTicket.objects.create(
+            client_id=values["client"],
+            project=project,
+            subject=values["subject"],
+            description=values["description"],
+            category=values.get("category", ""),
+            created_by=request.user,
+        )
+        return Response(SupportTicketSerializer(ticket).data, status=201)
+
+    @action(detail=True, methods=["get", "post"])
+    def messages(self, request, pk=None):
+        ticket = self._ticket(request.user, pk)
+        if request.method == "GET":
+            messages = ticket.messages.filter(is_internal=False).select_related("author")
+            return Response(TicketMessageSerializer(messages, many=True).data)
+        serializer = TicketReplySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        message = TicketMessage.objects.create(
+            ticket=ticket, author=request.user, body=serializer.validated_data["body"], is_internal=False
+        )
+        ticket.last_response_at = timezone.now()
+        ticket.updated_at = timezone.now()
+        if ticket.status == SupportTicket.Status.WAITING_CLIENT:
+            ticket.status = SupportTicket.Status.IN_PROGRESS
+        ticket.save(update_fields=["last_response_at", "updated_at", "status"])
+        return Response(TicketMessageSerializer(message).data, status=201)
 
 
 class DepartmentViewSet(viewsets.ModelViewSet):
