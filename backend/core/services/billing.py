@@ -22,9 +22,7 @@ def client_portal_entitled(client, now=None):
         # Newly onboarded clients can access the portal before their first paid plan is assigned.
         return True
     for subscription in subscriptions:
-        if subscription.plan.billing_interval == "one_time" and subscription.status in (
-            ClientSubscription.Status.TRIAL, ClientSubscription.Status.ACTIVE
-        ):
+        if subscription.plan.billing_interval == "one_time" and subscription.status == ClientSubscription.Status.ACTIVE:
             return True
         grace_end = subscription.current_period_end + timedelta(days=subscription.grace_period_days)
         if now <= grace_end and subscription.status in (
