@@ -184,13 +184,17 @@ class BrowserSession:
 
         self.context.route("**/*", guard_navigation)
         if self.start_url:
-            validate_navigation_url(self.start_url)
-            response = self.page.goto(self.start_url, wait_until="domcontentloaded", timeout=30000)
-            if response and response.status >= 400:
-                raise BrowserToolError(f"Resume navigation returned HTTP {response.status}.")
-            if self.blocked_navigations:
-                raise BrowserToolError("A navigation to a domain outside the allowlist was blocked while resuming.")
-            validate_navigation_url(self.page.url)
+            try:
+                validate_navigation_url(self.start_url)
+                response = self.page.goto(self.start_url, wait_until="domcontentloaded", timeout=30000)
+                if response and response.status >= 400:
+                    raise BrowserToolError(f"Resume navigation returned HTTP {response.status}.")
+                if self.blocked_navigations:
+                    raise BrowserToolError("A navigation to a domain outside the allowlist was blocked while resuming.")
+                validate_navigation_url(self.page.url)
+            except Exception:
+                self.close()
+                raise
         return self
 
     def execute(self, action, step_number):
