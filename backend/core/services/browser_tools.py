@@ -270,16 +270,24 @@ class BrowserSession:
             if self.context is not None:
                 try:
                     self.context.close()
+                except Exception:
+                    self.close_error = self.close_error or "The browser context could not close cleanly."
                 finally:
                     self.context = None
             if self.browser is not None:
                 try:
                     self.browser.close()
+                except Exception:
+                    self.close_error = self.close_error or "The browser process could not close cleanly."
                 finally:
                     self.browser = None
             if self.manager is not None:
-                self.manager.__exit__(None, None, None)
-                self.manager = None
+                try:
+                    self.manager.__exit__(None, None, None)
+                except Exception:
+                    self.close_error = self.close_error or "The Playwright runtime could not close cleanly."
+                finally:
+                    self.manager = None
     def __exit__(self, exc_type, exc_value, traceback):
         self.close()
         return False
