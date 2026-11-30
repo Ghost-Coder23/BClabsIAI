@@ -261,7 +261,7 @@ class ServicePlan(models.Model):
         ordering = ("price_usd", "name")
 
     def __str__(self):
-        return f"{self.name} (\${self.price_usd}/{self.billing_interval})"
+        return f"{self.name} (${self.price_usd}/{self.billing_interval})"
 
 
 class ClientSubscription(models.Model):
