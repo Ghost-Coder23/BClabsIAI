@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, BrowserProfile, Department, DevelopmentWorkItem, DevelopmentWorkItemEvent, Project, Task
+from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, BrowserProfile, BudgetPolicy, BudgetReservation, Department, DevelopmentWorkItem, DevelopmentWorkItemEvent, Project, Task
 
 
 class DepartmentSerializer(serializers.ModelSerializer):
@@ -26,8 +26,29 @@ class ProjectSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Project
-        fields = ("id", "name", "slug", "client_name", "description", "repository_url", "status", "start_date", "target_date", "created_by", "created_by_username", "task_count", "created_at", "updated_at")
+        fields = ("id", "name", "slug", "client_name", "description", "repository_url", "status", "start_date", "target_date", "monthly_budget_usd", "created_by", "created_by_username", "task_count", "created_at", "updated_at")
         read_only_fields = ("id", "slug", "created_by", "created_by_username", "task_count", "created_at", "updated_at")
+
+
+class BudgetPolicySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = BudgetPolicy
+        fields = ("monthly_budget_usd", "execution_reserve_usd", "max_output_tokens", "block_unpriced_models", "enabled", "updated_at")
+        read_only_fields = ("updated_at",)
+
+    def validate(self, attrs):
+        monthly = attrs.get("monthly_budget_usd", getattr(self.instance, "monthly_budget_usd", None))
+        reserve = attrs.get("execution_reserve_usd", getattr(self.instance, "execution_reserve_usd", None))
+        if monthly is not None and monthly < 0:
+            raise serializers.ValidationError({"monthly_budget_usd": "Budget cannot be negative."})
+        if reserve is not None and reserve < 0:
+            raise serializers.ValidationError({"execution_reserve_usd": "Reserve cannot be negative."})
+        if monthly is not None and reserve is not None and reserve > monthly:
+            raise serializers.ValidationError({"execution_reserve_usd": "Reserve cannot exceed monthly budget."})
+        tokens = attrs.get("max_output_tokens", getattr(self.instance, "max_output_tokens", 1000))
+        if tokens < 1 or tokens > 16000:
+            raise serializers.ValidationError({"max_output_tokens": "Must be between 1 and 16000."})
+        return attrs
 
 
 class TaskSerializer(serializers.ModelSerializer):
