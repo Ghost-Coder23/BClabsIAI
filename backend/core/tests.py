@@ -842,3 +842,127 @@ class AIBudgetControlTests(TestCase):
         self.assertEqual(authorize_model_request(execution, model, "system", "prompt"), 1000)
         reservation = BudgetReservation.objects.get(execution=execution)
         self.assertEqual(reservation.estimated_usage_usd, Decimal("0"))
+
+
+class ClientPortalIsolationTests(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.staff = user_model.objects.create_superuser(
+            username="portal-staff", email="portal-staff@example.test", password="staff-test-password"
+        )
+        self.client_user = user_model.objects.create_user(
+            username="portal-client", email="portal-client@example.test", password="client-test-password"
+        )
+        self.other_user = user_model.objects.create_user(
+            username="other-client", email="other-client@example.test", password="other-test-password"
+        )
+        self.account = ClientAccount.objects.create(name="Portal Client", created_by=self.staff)
+        self.other_account = ClientAccount.objects.create(name="Different Client", created_by=self.staff)
+        ClientMembership.objects.create(client=self.account, user=self.client_user, role=ClientMembership.Role.ADMIN)
+        ClientMembership.objects.create(client=self.other_account, user=self.other_user)
+        self.project = Project.objects.create(
+            name="Client Project", client_account=self.account, created_by=self.staff,
+        )
+        self.other_project = Project.objects.create(
+            name="Other Client Project", client_account=self.other_account, created_by=self.staff,
+        )
+        self.ticket = SupportTicket.objects.create(
+            client=self.account, project=self.project, subject="Portal login issue",
+            description="Cannot sign in.", created_by=self.client_user,
+        )
+        self.other_ticket = SupportTicket.objects.create(
+            client=self.other_account, project=self.other_project, subject="Other account issue",
+            description="Separate account.", created_by=self.other_user,
+        )
+        self.api = APIClient()
+        self.api.force_authenticate(user=self.client_user)
+
+    def test_client_only_sees_projects_and_tickets_for_its_membership(self):
+        projects = self.api.get("/api/portal/projects/")
+        tickets = self.api.get("/api/portal/tickets/")
+        self.assertEqual(projects.status_code, 200)
+        self.assertEqual([row["id"] for row in projects.data], [self.project.id])
+        self.assertEqual(tickets.status_code, 200)
+        self.assertEqual([row["id"] for row in tickets.data], [self.ticket.id])
+
+    def test_client_cannot_create_ticket_for_another_client(self):
+        response = self.api.post(
+            "/api/portal/tickets/",
+            {
+                "client": self.other_account.id,
+                "project": self.other_project.id,
+                "subject": "Cross-tenant attempt",
+                "description": "This should be denied.",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_client_cannot_read_another_clients_ticket_messages(self):
+        response = self.api.get(f"/api/portal/tickets/{self.other_ticket.id}/messages/")
+        self.assertEqual(response.status_code, 404)
+
+    def test_client_portal_hides_internal_notes_and_allows_public_replies(self):
+        TicketMessage.objects.create(
+            ticket=self.ticket, author=self.staff, body="Internal triage note.", is_internal=True,
+        )
+        TicketMessage.objects.create(
+            ticket=self.ticket, author=self.staff, body="We are investigating.", is_internal=False,
+        )
+        response = self.api.get(f"/api/portal/tickets/{self.ticket.id}/messages/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]["body"], "We are investigating.")
+        reply = self.api.post(
+            f"/api/portal/tickets/{self.ticket.id}/messages/",
+            {"body": "Thank you for the update.", "is_internal": True},
+            format="json",
+        )
+        self.assertEqual(reply.status_code, 201)
+        self.assertFalse(reply.data["is_internal"])
+
+    def test_inactive_membership_cannot_access_portal(self):
+        membership = ClientMembership.objects.get(client=self.account, user=self.client_user)
+        membership.is_active = False
+        membership.save(update_fields=["is_active"])
+        response = self.api.get("/api/portal/me/")
+        self.assertEqual(response.status_code, 403)
+
+
+class CRMLeadWorkflowTests(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.staff = user_model.objects.create_superuser(
+            username="crm-staff", email="crm@example.test", password="crm-test-password"
+        )
+        self.api = APIClient()
+        self.api.force_authenticate(user=self.staff)
+
+    def test_staff_can_create_and_convert_won_lead_to_client_account(self):
+        response = self.api.post(
+            "/api/crm/leads/",
+            {
+                "company_name": "New Client Company",
+                "contact_name": "Jane Contact",
+                "email": "jane@example.test",
+                "stage": "won",
+                "estimated_value_usd": "1200.00",
+                "probability": 100,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201)
+        lead_id = response.data["id"]
+        converted = self.api.post(f"/api/crm/leads/{lead_id}/convert/", {}, format="json")
+        self.assertEqual(converted.status_code, 201)
+        self.assertEqual(converted.data["client"]["name"], "New Client Company")
+        self.assertEqual(CRMLead.objects.get(pk=lead_id).converted_client.name, "New Client Company")
+
+    def test_non_won_lead_cannot_be_converted(self):
+        response = self.api.post(
+            "/api/crm/leads/",
+            {"company_name": "Potential Client", "stage": "qualified"},
+            format="json",
+        )
+        converted = self.api.post(f"/api/crm/leads/{response.data['id']}/convert/", {}, format="json")
+        self.assertEqual(converted.status_code, 400)
