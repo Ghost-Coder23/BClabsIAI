@@ -20,7 +20,8 @@ Deliver a usable first MVP by **31 December 2026**.
 - Approval queue and audit trail
 - Controlled Playwright browser automation with per-agent tool permissions and Chairman approval for state-changing actions
 - Usage and cost tracking foundations
-- GitHub integration foundations
+- GitHub repository explorer and Chairman-approved AI code proposals/commits to main
+- Automated backend/frontend CI workflow
 - Background job processing and operational health
 
 ## Proposed technology
@@ -59,4 +60,4 @@ The project includes the Chairman dashboard foundation, department/agent registr
 
 ## Getting started
 
-See [Local Development Setup](docs/LOCAL_DEVELOPMENT.md) for Docker-based instructions to run the current scaffold. For the browser execution safety model, configuration, and current limitations, read [Controlled Browser Automation](docs/CONTROLLED_BROWSER_AUTOMATION.md).
+See [Local Development Setup](docs/LOCAL_DEVELOPMENT.md) for Docker-based instructions to run the current scaffold. For the browser execution safety model, configuration, and current limitations, read [Controlled Browser Automation](docs/CONTROLLED_BROWSER_AUTOMATION.md). For repository inspection, code proposal review and approved GitHub commits, read [GitHub Development Agent](docs/GITHUB_DEVELOPMENT_AGENT.md).
