@@ -2,7 +2,7 @@ name: BC Labs AI CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "bclabs-ai/validate/**"]
   pull_request:
     branches: [main]
 
