@@ -164,7 +164,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
     client_name = serializers.CharField(source="client.name", read_only=True)
     subscription_name = serializers.CharField(source="subscription.plan.name", read_only=True, allow_null=True)
     lines = InvoiceLineSerializer(many=True, required=True)
-    amount_paid = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
+    amount_paid = serializers.SerializerMethodField()
 
     class Meta:
         model = Invoice
@@ -173,6 +173,9 @@ class InvoiceSerializer(serializers.ModelSerializer):
                   "total_amount", "amount_paid", "notes", "lines", "created_by", "created_at", "updated_at")
         read_only_fields = ("id", "number", "status", "subtotal", "total_amount", "amount_paid",
                             "client_name", "subscription_name", "created_by", "created_at", "updated_at")
+
+    def get_amount_paid(self, obj):
+        return sum((payment.amount for payment in obj.payments.filter(status="confirmed")), Decimal("0"))
 
     def validate(self, attrs):
         lines = attrs.get("lines", [])
