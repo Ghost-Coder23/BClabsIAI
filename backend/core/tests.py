@@ -718,6 +718,18 @@ class AIBudgetControlTests(TestCase):
         self.assertEqual(reservation.status, BudgetReservation.Status.RELEASED)
         self.assertEqual(Decimal(budget_snapshot()["month_to_date_usd"]), Decimal("0"))
 
+    def test_failed_execution_with_possible_provider_usage_keeps_cost_reserved(self):
+        from .services.budget_controls import reserve_execution_budget, settle_execution_budget
+
+        execution = self.make_execution("Provider failed after request")
+        reserve_execution_budget(execution)
+        reservation = BudgetReservation.objects.get(execution=execution)
+        reservation.estimated_usage_usd = Decimal("0.10")
+        reservation.save(update_fields=["estimated_usage_usd"])
+        settle_execution_budget(execution, succeeded=False)
+        reservation.refresh_from_db()
+        self.assertEqual(reservation.status, BudgetReservation.Status.UNKNOWN)
+
     def test_chairman_can_read_and_update_budget_policy(self):
         api = APIClient()
         api.force_authenticate(user=self.admin)
