@@ -491,3 +491,12 @@ def monitor_development_ci(self, work_item_id):
         repair.save(update_fields=["status", "error_message", "updated_at"])
         record_development_event(repair, "failed", repair.error_message, details={"error": str(exc)[:300]})
     return item.ci_status
+
+
+@shared_task
+def sync_billing_statuses():
+    """Apply subscription expiry/grace-period and invoice overdue transitions."""
+    from .services.billing import refresh_subscription_statuses
+
+    changed = refresh_subscription_statuses()
+    return {"updated_subscriptions": changed, "count": len(changed)}
