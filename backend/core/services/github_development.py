@@ -18,6 +18,8 @@ MAX_FILE_BYTES = 40000
 MAX_TOTAL_BYTES = 150000
 ALLOWED_SUFFIXES = {".py", ".ts", ".tsx", ".js", ".jsx", ".css", ".scss", ".html", ".json", ".yml", ".yaml", ".md", ".toml", ".ini", ".cfg", ".sql", ".xml"}
 BLOCKED_PARTS = {"node_modules", "vendor", "dist", "build", ".next", "__pycache__", ".git", ".venv", "venv", "coverage", "staticfiles"}
+BLOCKED_FILENAMES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "pipfile.lock", "uv.lock", "composer.lock"}
+ALLOWED_FILENAMES = {"requirements.txt", "constraints.txt"}
 BLOCKED_PREFIXES = (".github/workflows/", "deploy/", "infra/", "terraform/")
 
 
@@ -61,13 +63,15 @@ def _blocked(path):
     normalized = _normalize_repository_path(path)
     lowered = normalized.lower()
     parts = set(lowered.split("/"))
+    filename = lowered.rsplit("/", 1)[-1]
     suffix = os.path.splitext(lowered)[1]
     return (
         not normalized
         or _is_sensitive_repository_path(normalized)
+        or filename in BLOCKED_FILENAMES
         or any(part in BLOCKED_PARTS for part in parts)
         or any(lowered.startswith(prefix) for prefix in BLOCKED_PREFIXES)
-        or suffix not in ALLOWED_SUFFIXES
+        or (suffix not in ALLOWED_SUFFIXES and filename not in ALLOWED_FILENAMES)
         or lowered.endswith((".lock", ".min.js", ".min.css"))
     )
 
