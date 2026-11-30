@@ -8,6 +8,7 @@ from .views import (
     AgentExecutionViewSet,
     AgentViewSet,
     BrowserProfileViewSet,
+    BudgetReservationViewSet,
     DepartmentViewSet,
     DevelopmentWorkItemViewSet,
     ProjectViewSet,
@@ -23,6 +24,7 @@ router.register("departments", DepartmentViewSet, basename="department")
 router.register("agents", AgentViewSet, basename="agent")
 router.register("projects", ProjectViewSet, basename="project")
 router.register("browser-profiles", BrowserProfileViewSet, basename="browser-profile")
+router.register("budget/reservations", BudgetReservationViewSet, basename="budget-reservation")
 router.register("tasks", TaskViewSet, basename="task")
 router.register("executions", AgentExecutionViewSet, basename="execution")
 router.register("development-work-items", DevelopmentWorkItemViewSet, basename="development-work-item")
