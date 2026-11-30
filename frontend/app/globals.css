@@ -244,3 +244,40 @@
 .github-inspector-file>div span{color:#939baa}
 .github-inspector-file pre{max-height:420px;overflow:auto;margin:10px 0 0;padding:13px;border-radius:7px;background:#171b26;color:#d9e0ef;font:10px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre;tab-size:4}
 @media(max-width:650px){.github-inspector .registry-toolbar{flex-direction:column}.github-inspector-path{padding:0 12px 14px}.github-inspector-result{margin:0 12px 14px}.github-inspector-meta,.github-inspector-file>div{align-items:flex-start;flex-direction:column}}
+
+
+.development-agent-panel{margin:18px 0 22px}
+.development-agent-panel .registry-toolbar h2{display:flex;align-items:center;gap:8px}
+.development-agent-form{padding:0 22px 20px;display:grid;gap:14px}
+.development-agent-form label{display:grid;gap:7px;color:#596276;font-size:10px;font-weight:700}
+.development-agent-form textarea,.development-agent-form input{width:100%;border:1px solid #dfe3eb;border-radius:8px;padding:11px 12px;background:#fff;color:#30394a;font:inherit;font-size:11px;resize:vertical}
+.development-agent-form textarea:focus,.development-agent-form input:focus{outline:2px solid #6d5ce822;border-color:#8579e9}
+.development-agent-form label small{color:#929aaa;font-size:9px;font-weight:400}
+.development-agent-submit{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.development-agent-submit>span{display:flex;align-items:center;gap:6px;color:#778194;font-size:9px}
+.development-work-list{border-top:1px solid #e9ebf1}
+.development-work-heading{display:flex;justify-content:space-between;padding:14px 22px;color:#485267;font-size:10px}
+.development-work-heading span{color:#929aaa}
+.development-work-card{padding:15px 22px;border-top:1px solid #f0f1f5}
+.development-work-top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.development-work-top>div{display:grid;gap:3px}
+.development-work-top b{font-size:10px;color:#515b70}
+.development-work-top>div span{font-size:9px;color:#9aa1ae}
+.development-work-status{padding:5px 8px;border-radius:20px;background:#f1f2f6;color:#687286;font-size:9px}
+.development-work-status.status-proposed{background:#f2efff;color:#6556c8}
+.development-work-status.status-applied{background:#eaf7ef;color:#267348}
+.development-work-status.status-failed,.development-work-status.status-stale{background:#fff1ed;color:#a94d36}
+.development-work-card h3{margin:10px 0 5px;color:#30394a;font-size:12px}
+.development-work-card>p{margin:0 0 9px;color:#7f899b;font-size:10px;line-height:1.6}
+.development-work-files{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}
+.development-work-files code{padding:4px 6px;border-radius:4px;background:#f2f3f7;color:#657086;font-size:9px}
+.development-work-actions{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-top:12px}
+.development-work-actions .primary-button,.development-work-actions .secondary-button{padding:7px 10px;font-size:9px}
+.development-reject{color:#a34f45!important}
+.development-proposal-detail{margin-top:12px;padding:12px;border:1px solid #e9ebf1;border-radius:8px;background:#fafbfe}
+.development-proposal-detail>div>b{font-size:10px;color:#4c566a}
+.development-proposal-detail>div>p{color:#727d91;font-size:10px;line-height:1.6;white-space:pre-wrap}
+.development-proposal-meta{margin:8px 0;color:#929aaa;font-size:9px}
+.development-proposal-detail pre{max-height:500px;overflow:auto;margin:9px 0 0;padding:13px;border-radius:7px;background:#171b26;color:#d9e0ef;font:10px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre}
+.development-commit-link{display:inline-flex;align-items:center;gap:5px;color:#6257bb;font-size:9px;text-decoration:none}
+@media(max-width:650px){.development-agent-form{padding:0 12px 14px}.development-agent-submit{align-items:stretch;flex-direction:column}.development-agent-submit .primary-button{justify-content:center}.development-work-card{padding:13px 12px}.development-work-heading{padding:13px 12px}.development-work-top{align-items:flex-start;flex-direction:column}}
