@@ -13,8 +13,8 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied
 
-from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, BrowserProfile, BudgetPolicy, BudgetReservation, ClientAccount, ClientMembership, ClientSubscription, CRMLead, Department, DevelopmentWorkItem, FinanceLedgerEntry, Invoice, Payment, Project, ServicePlan, SupportTicket, Task, TicketMessage
-from .serializers import AIModelSerializer, AIProviderSerializer, AgentExecutionEventSerializer, AgentExecutionSerializer, AgentSerializer, BrowserProfileSerializer, BudgetPolicySerializer, BudgetReconciliationSerializer, BudgetReservationSerializer, ClientAccountSerializer, ClientMembershipSerializer, ClientTicketCreateSerializer, ClientSubscriptionSerializer, CRMLeadSerializer, FinanceLedgerEntrySerializer, InvoiceSerializer, PaymentSerializer, ServicePlanSerializer, SupportTicketSerializer, TicketMessageSerializer, TicketReplySerializer, DepartmentSerializer, DevelopmentWorkItemEventSerializer, DevelopmentWorkItemSerializer, ProjectSerializer, TaskSerializer
+from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, BrowserProfile, BudgetPolicy, BudgetReservation, ClientAccount, ClientMembership, ClientSubscription, CampaignRecipient, CRMLead, Department, DevelopmentWorkItem, FinanceLedgerEntry, Invoice, Payment, Project, ServicePlan, SupportTicket, Task, TicketMessage
+from .serializers import AIModelSerializer, AIProviderSerializer, AgentExecutionEventSerializer, AgentExecutionSerializer, AgentSerializer, BrowserProfileSerializer, BudgetPolicySerializer, BudgetReconciliationSerializer, BudgetReservationSerializer, ClientAccountSerializer, ClientMembershipSerializer, ClientTicketCreateSerializer, ClientSubscriptionSerializer, CRMLeadSerializer, FinanceLedgerEntrySerializer, InvoiceSerializer, MarketingCampaignSerializer, CampaignRecipientSerializer, PaymentSerializer, ServicePlanSerializer, SupportTicketSerializer, TicketMessageSerializer, TicketReplySerializer, DepartmentSerializer, DevelopmentWorkItemEventSerializer, DevelopmentWorkItemSerializer, ProjectSerializer, TaskSerializer
 from .audit import record_execution_event
 
 
@@ -375,6 +375,33 @@ class FinanceLedgerEntryViewSet(viewsets.ModelViewSet):
         if serializer.validated_data.get("entry_type") != FinanceLedgerEntry.EntryType.EXPENSE:
             raise serializers.ValidationError({"entry_type": "Income entries are created by confirmed client payments."})
         serializer.save(created_by=self.request.user)
+
+
+class MarketingCampaignViewSet(viewsets.ModelViewSet):
+    queryset = MarketingCampaign.objects.select_related("owner").annotate(
+        recipient_count=Count("recipients")
+    ).all()
+    serializer_class = MarketingCampaignSerializer
+    permission_classes = (AdminWritePermission,)
+    http_method_names = ["get", "post", "patch", "head", "options"]
+
+    def perform_create(self, serializer):
+        serializer.save(owner=self.request.user)
+
+
+class CampaignRecipientViewSet(viewsets.ModelViewSet):
+    queryset = CampaignRecipient.objects.select_related("campaign", "lead", "client").all()
+    serializer_class = CampaignRecipientSerializer
+    permission_classes = (AdminWritePermission,)
+    http_method_names = ["get", "post", "patch", "head", "options"]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        campaign_id = self.request.query_params.get("campaign")
+        if campaign_id:
+            queryset = queryset.filter(campaign_id=campaign_id)
+        return queryset
+
 
 
 class DepartmentViewSet(viewsets.ModelViewSet):
