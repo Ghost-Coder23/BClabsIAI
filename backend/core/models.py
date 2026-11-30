@@ -82,6 +82,7 @@ class Project(models.Model):
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.PLANNING)
     start_date = models.DateField(null=True, blank=True)
     target_date = models.DateField(null=True, blank=True)
+    monthly_budget_usd = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_projects")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -96,6 +97,52 @@ class Project(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class BudgetPolicy(models.Model):
+    """Company-wide AI spend guardrails, configured by the Chairman."""
+
+    monthly_budget_usd = models.DecimalField(max_digits=12, decimal_places=2, default=10)
+    execution_reserve_usd = models.DecimalField(max_digits=12, decimal_places=4, default=0.50)
+    max_output_tokens = models.PositiveIntegerField(default=1000)
+    block_unpriced_models = models.BooleanField(default=True)
+    enabled = models.BooleanField(default=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def current(cls):
+        policy, _ = cls.objects.get_or_create(pk=1)
+        return policy
+
+    def __str__(self):
+        return "Company AI budget policy"
+
+
+class BudgetReservation(models.Model):
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Reserved"
+        SETTLED = "settled", "Settled"
+        UNKNOWN = "unknown", "Cost unavailable"
+        RELEASED = "released", "Released"
+
+    execution = models.OneToOneField("AgentExecution", on_delete=models.CASCADE, related_name="budget_reservation")
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="budget_reservations")
+    reserved_amount_usd = models.DecimalField(max_digits=12, decimal_places=4)
+    actual_cost_usd = models.DecimalField(max_digits=14, decimal_places=8, null=True, blank=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.ACTIVE)
+    created_at = models.DateTimeField(auto_now_add=True)
+    settled_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+        indexes = [models.Index(fields=("project", "status", "created_at"), name="budget_res_project_status_idx")]
+
+    def __str__(self):
+        return f"Budget reservation for execution #{self.execution_id}"
 
 
 class BrowserProfile(models.Model):
