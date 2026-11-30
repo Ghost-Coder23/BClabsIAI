@@ -9,7 +9,7 @@ from django.utils import timezone
 from .audit import record_execution_event
 from .models import AgentExecution, AgentExecutionEvent
 from .services.ai_provider import AIProviderError, generate_agent_response
-from .services.browser_tools import BrowserToolError, run_browser_plan, validate_browser_plan
+from .services.browser_tools import BrowserSession, BrowserToolError, validate_browser_plan
 
 
 def _clean_model_json(response):
@@ -124,6 +124,7 @@ def _await_action_approval(execution, plan, action, message):
 
 def execute_browser_agent_task(celery_task, execution):
     """Observe, plan one step, execute within policy, and re-plan from the resulting page."""
+    session = None
     try:
         allowed_tools = [
             tool for tool in (execution.agent.allowed_tools or [])
@@ -156,6 +157,7 @@ def execute_browser_agent_task(celery_task, execution):
                     return _await_action_approval(execution, plan, pending_action, "Approval is required before this action can run.")
                 action = validate_browser_plan({"actions": [pending_action]}, allowed_tools)["actions"][0]
                 plan.pop("pending_action", None)
+                plan["workflow_approved"] = True
             else:
                 action, message, model, provider_name, usage, outcome = _ask_for_next_action(
                     execution, allowed_tools, plan, observation
@@ -186,6 +188,12 @@ def execute_browser_agent_task(celery_task, execution):
                     if completed and execution.task.status not in (execution.task.Status.DONE, execution.task.Status.CANCELLED):
                         execution.task.status = execution.task.Status.IN_REVIEW
                         execution.task.save(update_fields=["status", "updated_at"])
+                    if session is not None:
+                        session.close()
+                        close_error = getattr(session, "close_error", None)
+                        session = None
+                        if close_error:
+                            raise BrowserToolError(close_error)
                     return execution.status
                 if plan.get("action_count", 0) >= max_actions:
                     raise BrowserToolError("The browser workflow reached its action limit before another action could run.")
@@ -194,7 +202,7 @@ def execute_browser_agent_task(celery_task, execution):
             requires_approval = (
                 action["tool"] in {"browser.click", "browser.fill", "browser.select", "browser.press"}
                 or execution.agent.autonomy_level == execution.agent.AutonomyLevel.APPROVAL_REQUIRED
-            )
+            ) and not plan.get("workflow_approved")
             if requires_approval and not execution.approved_by_id:
                 return _await_action_approval(execution, plan, action, "This action may change application state.")
 
@@ -210,16 +218,16 @@ def execute_browser_agent_task(celery_task, execution):
             execution.tool_plan = plan
             execution.approved_by = None
             execution.save(update_fields=["tool_plan", "approved_by", "updated_at"])
-            result = run_browser_plan(
-                one_action_plan,
-                execution.pk,
-                execution.task.project_id,
-                start_url=plan.get("current_url") if action["tool"] != "browser.navigate" else None,
-                step_offset=plan.get("action_count", 0),
-            )
-            if not result:
-                raise BrowserToolError("The browser returned no result for the requested action.")
-            item = result[-1]
+            if session is None:
+                target_url = action.get("url") if action["tool"] == "browser.navigate" else plan.get("current_url")
+                session = BrowserSession(
+                    execution.pk,
+                    execution.task.project_id,
+                    target_url=target_url,
+                    start_url=plan.get("current_url") if action["tool"] != "browser.navigate" else None,
+                )
+                session.__enter__()
+            item = session.execute(action, plan.get("action_count", 0) + 1)
             execution.tool_results = [*(execution.tool_results or []), item]
             record_execution_event(
                 execution,
@@ -252,8 +260,7 @@ def execute_browser_agent_task(celery_task, execution):
                 "prompt_tokens", "completion_tokens", "total_tokens", "usage_reported",
                 "estimated_cost_usd", "latency_ms", "updated_at",
             ])
-            # A prior approval authorizes only the one action it reviewed.
-            execution.approved_by = None
+            # The approval is a workflow-scoped grant; subsequent actions stay inside this task.
             execution.save(update_fields=["approved_by", "updated_at"])
 
         raise BrowserToolError("The browser workflow exceeded its execution time budget and was stopped safely.")
@@ -294,3 +301,18 @@ def execute_browser_agent_task(celery_task, execution):
             details={"error": str(exc)[:500]},
         )
         return execution.status
+    finally:
+        if session is not None:
+            session.close()
+            close_error = getattr(session, "close_error", None)
+            if close_error:
+                execution.refresh_from_db()
+                execution.status = AgentExecution.Status.FAILED
+                execution.finished_at = timezone.now()
+                execution.error_message = close_error
+                execution.output_text = "Browser workflow stopped because its encrypted session could not be saved."
+                execution.save(update_fields=["status", "finished_at", "error_message", "output_text", "updated_at"])
+                record_execution_event(
+                    execution, AgentExecutionEvent.EventType.FAILED,
+                    "Browser session persistence failed while closing the workflow.",
+                )
