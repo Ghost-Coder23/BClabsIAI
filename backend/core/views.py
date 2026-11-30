@@ -13,8 +13,8 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied
 
-from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, BrowserProfile, BudgetPolicy, BudgetReservation, ClientAccount, ClientMembership, CRMLead, Department, DevelopmentWorkItem, Project, SupportTicket, Task, TicketMessage
-from .serializers import AIModelSerializer, AIProviderSerializer, AgentExecutionEventSerializer, AgentExecutionSerializer, AgentSerializer, BrowserProfileSerializer, BudgetPolicySerializer, BudgetReconciliationSerializer, BudgetReservationSerializer, ClientAccountSerializer, ClientMembershipSerializer, ClientTicketCreateSerializer, CRMLeadSerializer, SupportTicketSerializer, TicketMessageSerializer, TicketReplySerializer, DepartmentSerializer, DevelopmentWorkItemEventSerializer, DevelopmentWorkItemSerializer, ProjectSerializer, TaskSerializer
+from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, BrowserProfile, BudgetPolicy, BudgetReservation, ClientAccount, ClientMembership, ClientSubscription, CRMLead, Department, DevelopmentWorkItem, FinanceLedgerEntry, Invoice, Payment, Project, ServicePlan, SupportTicket, Task, TicketMessage
+from .serializers import AIModelSerializer, AIProviderSerializer, AgentExecutionEventSerializer, AgentExecutionSerializer, AgentSerializer, BrowserProfileSerializer, BudgetPolicySerializer, BudgetReconciliationSerializer, BudgetReservationSerializer, ClientAccountSerializer, ClientMembershipSerializer, ClientTicketCreateSerializer, ClientSubscriptionSerializer, CRMLeadSerializer, FinanceLedgerEntrySerializer, InvoiceSerializer, PaymentSerializer, ServicePlanSerializer, SupportTicketSerializer, TicketMessageSerializer, TicketReplySerializer, DepartmentSerializer, DevelopmentWorkItemEventSerializer, DevelopmentWorkItemSerializer, ProjectSerializer, TaskSerializer
 from .audit import record_execution_event
 
 
@@ -234,6 +234,25 @@ class ClientPortalViewSet(viewsets.ViewSet):
             "updated_at": item.updated_at,
         } for item in projects])
 
+
+    @action(detail=False, methods=["get"])
+    def invoices(self, request):
+        memberships = self._memberships(request.user)
+        invoices = Invoice.objects.filter(
+            client_id__in=memberships.values("client_id")
+        ).exclude(status=Invoice.Status.DRAFT).exclude(status=Invoice.Status.VOID).select_related(
+            "client", "subscription"
+        ).prefetch_related("lines", "payments")
+        return Response(InvoiceSerializer(invoices, many=True).data)
+
+    @action(detail=False, methods=["get"])
+    def subscriptions(self, request):
+        memberships = self._memberships(request.user)
+        subscriptions = ClientSubscription.objects.filter(
+            client_id__in=memberships.values("client_id")
+        ).select_related("client", "plan")
+        return Response(ClientSubscriptionSerializer(subscriptions, many=True).data)
+
     @action(detail=False, methods=["get", "post"])
     def tickets(self, request):
         memberships = self._memberships(request.user)
@@ -284,6 +303,67 @@ class ClientPortalViewSet(viewsets.ViewSet):
             ticket.status = SupportTicket.Status.IN_PROGRESS
         ticket.save(update_fields=["last_response_at", "updated_at", "status"])
         return Response(TicketMessageSerializer(message).data, status=201)
+
+
+class ServicePlanViewSet(viewsets.ModelViewSet):
+    queryset = ServicePlan.objects.all()
+    serializer_class = ServicePlanSerializer
+    permission_classes = (AdminWritePermission,)
+
+
+class ClientSubscriptionViewSet(viewsets.ModelViewSet):
+    queryset = ClientSubscription.objects.select_related("client", "plan", "created_by").all()
+    serializer_class = ClientSubscriptionSerializer
+    permission_classes = (AdminWritePermission,)
+    http_method_names = ["get", "post", "patch", "head", "options"]
+
+    def perform_create(self, serializer):
+        serializer.save(created_by=self.request.user)
+
+
+class InvoiceViewSet(viewsets.ModelViewSet):
+    queryset = Invoice.objects.select_related("client", "subscription", "created_by").prefetch_related("lines", "payments").all()
+    serializer_class = InvoiceSerializer
+    permission_classes = (AdminWritePermission,)
+    http_method_names = ["get", "post", "patch", "head", "options"]
+
+    def perform_create(self, serializer):
+        serializer.save(created_by=self.request.user)
+
+    @action(detail=True, methods=["post"])
+    def issue(self, request, pk=None):
+        invoice = self.get_object()
+        if invoice.status != Invoice.Status.DRAFT:
+            return Response({"detail": "Only draft invoices can be issued."}, status=409)
+        if invoice.total_amount <= 0:
+            return Response({"detail": "An invoice must have a positive total before it can be issued."}, status=400)
+        invoice.status = Invoice.Status.ISSUED
+        invoice.save(update_fields=["status", "updated_at"])
+        return Response(InvoiceSerializer(invoice).data)
+
+
+class PaymentViewSet(viewsets.ModelViewSet):
+    queryset = Payment.objects.select_related("invoice", "invoice__client", "received_by").all()
+    serializer_class = PaymentSerializer
+    permission_classes = (AdminWritePermission,)
+    http_method_names = ["get", "post", "head", "options"]
+
+    @action(detail=True, methods=["post"])
+    def confirm(self, request, pk=None):
+        from .services.billing import BillingError, confirm_payment
+        try:
+            payment = confirm_payment(pk, request.user)
+        except BillingError as exc:
+            return Response({"detail": str(exc)}, status=409)
+        payment.refresh_from_db()
+        return Response(PaymentSerializer(payment).data)
+
+
+class FinanceLedgerEntryViewSet(viewsets.ReadOnlyModelViewSet):
+    queryset = FinanceLedgerEntry.objects.select_related("client", "invoice", "payment", "created_by").all()
+    serializer_class = FinanceLedgerEntrySerializer
+    permission_classes = (AdminWritePermission,)
+    http_method_names = ["get", "head", "options"]
 
 
 class DepartmentViewSet(viewsets.ModelViewSet):
