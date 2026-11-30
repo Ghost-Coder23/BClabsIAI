@@ -38,7 +38,7 @@ def _github(owner, repository, path, method="GET", payload=None):
             return json.loads(raw.decode("utf-8")) if raw else {}
     except HTTPError as exc:
         if exc.code in (401, 403):
-            raise DevelopmentAgentError("GitHub denied access. Configure a repository-scoped token with Contents read/write permission.") from exc
+            raise DevelopmentAgentError("GitHub denied access. Check repository Contents permissions and Actions read permission for CI monitoring.") from exc
         if exc.code == 404:
             raise DevelopmentAgentError("GitHub repository, branch, commit, or file was not found.") from exc
         if exc.code in (409, 422):
@@ -300,16 +300,26 @@ def _download_job_logs(owner, repository, api, job_id):
         if len(archive_bytes) > 10_000_000:
             return "Job logs exceeded the 10 MB inspection limit."
         excerpts = []
+        total_uncompressed = 0
         with zipfile.ZipFile(io.BytesIO(archive_bytes)) as archive:
-            for name in archive.namelist()[:20]:
+            for info in archive.infolist()[:20]:
+                name = info.filename
                 if not name.lower().endswith((".txt", ".log")):
                     continue
-                raw = archive.read(name)
-                text = raw.decode("utf-8", errors="replace")
+                if info.file_size > 1_000_000:
+                    continue
+                total_uncompressed += info.file_size
+                if total_uncompressed > 5_000_000:
+                    break
+                raw = archive.read(info)
+                log_text = raw.decode("utf-8", errors="replace")
                 safe_lines = []
-                for line in text.splitlines():
+                for line in log_text.splitlines():
                     lowered = line.lower()
-                    if any(marker in lowered for marker in ("authorization: bearer", "ghp_", "github_pat_", "sk-or-v1-", "-----begin private key")):
+                    if any(marker in lowered for marker in (
+                        "authorization: bearer", "ghp_", "github_pat_", "sk-or-v1-",
+                        "-----begin private key", "password=", "api_key=", "secret=",
+                    )):
                         continue
                     safe_lines.append(line)
                 excerpt = "\n".join(safe_lines)[-10000:]
