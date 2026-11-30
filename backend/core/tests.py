@@ -921,6 +921,12 @@ class ClientPortalIsolationTests(TestCase):
         self.assertEqual(reply.status_code, 201)
         self.assertFalse(reply.data["is_internal"])
 
+    def test_client_cannot_access_staff_crm_project_or_support_apis(self):
+        for endpoint in ("/api/clients/", "/api/client-memberships/", "/api/crm/leads/",
+                         "/api/projects/", "/api/support/tickets/"):
+            response = self.api.get(endpoint)
+            self.assertIn(response.status_code, (401, 403), endpoint)
+
     def test_inactive_membership_cannot_access_portal(self):
         membership = ClientMembership.objects.get(client=self.account, user=self.client_user)
         membership.is_active = False
