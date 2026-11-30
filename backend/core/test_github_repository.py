@@ -91,18 +91,36 @@ class GitHubRepositoryInspectionTests(SimpleTestCase):
         self.assertEqual(result["sha"], "abc123")
 
     @patch("core.services.github_repository.urlopen")
-    def test_rejects_path_traversal_before_requesting_path(self, mocked_urlopen):
-        mocked_urlopen.side_effect = [self.response({
-            "full_name": "Example/Repo",
-            "private": False,
-            "default_branch": "main",
-            "html_url": "https://github.com/Example/Repo",
-        })]
-
+    def test_rejects_path_traversal_before_any_network_request(self, mocked_urlopen):
         with self.assertRaises(GitHubRepositoryError):
             inspect_repository("https://github.com/Example/Repo", path="../secrets.txt")
 
-        self.assertEqual(mocked_urlopen.call_count, 1)
+        self.assertEqual(mocked_urlopen.call_count, 0)
+
+    @patch("core.services.github_repository.urlopen")
+    def test_allows_dotfiles(self, mocked_urlopen):
+        source = "SAFE=true\\n"
+        encoded = base64.b64encode(source.encode("utf-8")).decode("ascii")
+        mocked_urlopen.side_effect = [
+            self.response({
+                "full_name": "Example/Repo",
+                "private": False,
+                "default_branch": "main",
+                "html_url": "https://github.com/Example/Repo",
+            }),
+            self.response({
+                "type": "file",
+                "name": ".env.example",
+                "path": ".env.example",
+                "sha": "def456",
+                "size": len(source),
+                "content": encoded,
+            }),
+        ]
+
+        result = inspect_repository("https://github.com/Example/Repo", path=".env.example")
+
+        self.assertEqual(result["content"], source)
 
     @staticmethod
     def response(payload):
