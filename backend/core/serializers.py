@@ -1,6 +1,6 @@
 from decimal import Decimal
 from rest_framework import serializers
-from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, BrowserProfile, BudgetPolicy, BudgetReservation, ClientAccount, ClientMembership, ClientSubscription, CampaignRecipient, CRMLead, Department, DevelopmentWorkItem, DevelopmentWorkItemEvent, FinanceLedgerEntry, Invoice, InvoiceLine, MarketingCampaign, Payment, Project, ServicePlan, SupportTicket, Task, TicketMessage
+from .models import AIModel, AIProvider, Agent, AgentExecution, AgentExecutionEvent, BrowserProfile, BudgetPolicy, BudgetReservation, ClientAccount, ClientMembership, ClientSubscription, CampaignRecipient, CRMLead, Department, DevelopmentWorkItem, DevelopmentWorkItemEvent, FinanceLedgerEntry, Invoice, InvoiceLine, MarketingCampaign, Payment, Project, ProjectMilestone, ServicePlan, SupportTicket, Task, TicketMessage, TimeEntry
 
 
 class DepartmentSerializer(serializers.ModelSerializer):
@@ -34,6 +34,43 @@ class ProjectSerializer(serializers.ModelSerializer):
     def validate_monthly_budget_usd(self, value):
         if value is not None and value < 0:
             raise serializers.ValidationError("Project budget cannot be negative.")
+        return value
+
+
+class ProjectMilestoneSerializer(serializers.ModelSerializer):
+    project_name = serializers.CharField(source="project.name", read_only=True)
+    owner_username = serializers.CharField(source="owner.get_username", read_only=True, allow_null=True)
+
+    class Meta:
+        model = ProjectMilestone
+        fields = ("id", "project", "project_name", "title", "description", "status",
+                  "start_date", "due_date", "completed_at", "owner", "owner_username",
+                  "sort_order", "created_by", "created_at", "updated_at")
+        read_only_fields = ("id", "project_name", "completed_at", "owner_username",
+                            "created_by", "created_at", "updated_at")
+
+    def validate(self, attrs):
+        start = attrs.get("start_date", getattr(self.instance, "start_date", None))
+        due = attrs.get("due_date", getattr(self.instance, "due_date", None))
+        if start and due and due < start:
+            raise serializers.ValidationError({"due_date": "Milestone due date cannot be before its start date."})
+        return attrs
+
+
+class TimeEntrySerializer(serializers.ModelSerializer):
+    task_title = serializers.CharField(source="task.title", read_only=True)
+    project_name = serializers.CharField(source="task.project.name", read_only=True)
+    user_username = serializers.CharField(source="user.get_username", read_only=True)
+
+    class Meta:
+        model = TimeEntry
+        fields = ("id", "task", "task_title", "project_name", "user", "user_username",
+                  "entry_date", "hours", "description", "billable", "created_at")
+        read_only_fields = ("id", "user", "user_username", "created_at")
+
+    def validate_hours(self, value):
+        if value <= 0 or value > 24:
+            raise serializers.ValidationError("Hours must be greater than zero and no more than 24 per entry.")
         return value
 
 
