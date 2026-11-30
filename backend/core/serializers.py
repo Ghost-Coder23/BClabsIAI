@@ -68,7 +68,7 @@ class CampaignRecipientSerializer(serializers.ModelSerializer):
         model = CampaignRecipient
         fields = ("id", "campaign", "lead", "lead_name", "client", "client_name",
                   "status", "external_reference", "last_activity_at", "created_at")
-        read_only_fields = ("id", "lead_name", "client_name", "last_activity_at", "created_at")
+        read_only_fields = ("id", "lead_name", "client_name", "status", "external_reference", "last_activity_at", "created_at")
 
     def validate(self, attrs):
         lead = attrs.get("lead", getattr(self.instance, "lead", None))
