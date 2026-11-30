@@ -218,6 +218,14 @@ def apply_development_proposal(work_item_id):
                 actor=item.approved_by,
                 details={"commit_sha": item.commit_sha, "base_commit_sha": item.base_commit_sha},
             )
+            try:
+                monitor_development_ci.delay(item.pk)
+            except Exception as exc:
+                item.ci_status = "unavailable"
+                item.ci_summary = "Could not queue GitHub Actions monitoring."
+                item.save(update_fields=["ci_status", "ci_summary", "updated_at"])
+                record_development_event(item, "ci_unavailable", item.ci_summary,
+                                         details={"error": str(exc)[:300]})
         elif item.status == DevelopmentWorkItem.Status.STALE:
             record_development_event(item, "stale", item.error_message, actor=item.approved_by)
         return item.status
