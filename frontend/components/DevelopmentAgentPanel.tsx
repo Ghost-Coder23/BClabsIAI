@@ -17,6 +17,9 @@ type WorkItem = {
   ci_run_url: string;
   ci_summary: string;
   ci_checked_at: string | null;
+  validation_status: "not_started" | "pending" | "success" | "failure" | "unavailable";
+  validation_run_url: string;
+  validation_summary: string;
   task_description: string;
   status: "queued" | "generating" | "proposed" | "approved" | "applying" | "applied" | "rejected" | "stale" | "failed";
   base_commit_sha: string;
@@ -72,6 +75,7 @@ export function DevelopmentAgentPanel({ projectId }: { projectId: number }) {
   useEffect(() => {
     const hasPending = items.some((item) =>
       ["queued", "generating", "approved", "applying"].includes(item.status)
+      || (item.status === "proposed" && ["not_started", "pending"].includes(item.validation_status))
       || (item.status === "applied" && ["not_started", "pending"].includes(item.ci_status))
       || (item.ci_status === "failure" && item.repair_attempt < 2
           && !!item.ci_checked_at
@@ -185,6 +189,7 @@ export function DevelopmentAgentPanel({ projectId }: { projectId: number }) {
             {item.summary && <p>{item.task_description}</p>}
             {item.changed_paths.length > 0 && <div className="development-work-files">{item.changed_paths.map((path) => <code key={path}>{path}</code>)}</div>}
             {item.error_message && <div className="registry-error">{item.error_message}</div>}
+            {item.status === "proposed" && <div className={"development-ci-status ci-" + item.validation_status}>Pre-approval validation: {item.validation_status.replaceAll("_", " ")}{item.validation_summary ? " · " + item.validation_summary : ""}{item.validation_run_url ? <a href={item.validation_run_url} target="_blank" rel="noreferrer">Open validation run ↗</a> : null}</div>}
             {item.repair_attempt > 0 && <span className="development-repair-label">Automated repair attempt {item.repair_attempt}/2</span>}
             {item.commit_sha && <a className="development-commit-link" href={item.repository_url.replace(/\.git$/, "") + "/commit/" + item.commit_sha} target="_blank" rel="noreferrer"><GitCommit size={14}/> Commit {item.commit_sha.slice(0, 10)}</a>}
             {item.commit_sha && <div className={"development-ci-status ci-" + item.ci_status}>CI: {item.ci_status.replaceAll("_", " ")}{item.ci_summary ? " · " + item.ci_summary : ""}{item.ci_run_url ? <a href={item.ci_run_url} target="_blank" rel="noreferrer">Open run ↗</a> : null}</div>}
@@ -196,7 +201,7 @@ export function DevelopmentAgentPanel({ projectId }: { projectId: number }) {
               <button className="secondary-button" onClick={() => void toggleAudit(item)}>
                 {auditId === item.id ? "Hide audit trail" : "Audit trail"}
               </button>
-              {item.status === "proposed" && (
+              {item.status === "proposed" && item.validation_status === "success" && (
                 <>
                   <button className="secondary-button development-reject" disabled={actionId !== null} onClick={() => void decide(item, "reject")}>
                     <X size={14}/> Reject
