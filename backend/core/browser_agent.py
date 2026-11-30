@@ -60,6 +60,7 @@ def _ask_for_next_action(execution, allowed_tools, plan, observation):
         if execution.agent.model_policy == "fixed" and execution.agent.preferred_model else None,
         agent=execution.agent,
         task=execution.task,
+        execution=execution,
     )
     payload = _clean_model_json(response)
     if not isinstance(payload, dict):
