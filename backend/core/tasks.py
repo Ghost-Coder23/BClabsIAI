@@ -49,7 +49,11 @@ def execute_agent_task(self, execution_id):
         from .services.budget_controls import settle_execution_budget
         result = execute_browser_agent_task(self, execution)
         execution.refresh_from_db()
-        settle_execution_budget(execution, succeeded=execution.status == AgentExecution.Status.SUCCEEDED)
+        if execution.status in (
+            AgentExecution.Status.SUCCEEDED, AgentExecution.Status.FAILED,
+            AgentExecution.Status.CANCELLED,
+        ):
+            settle_execution_budget(execution, succeeded=execution.status == AgentExecution.Status.SUCCEEDED)
         return result
 
     system_prompt = (
