@@ -137,7 +137,7 @@ export default function BrowserOperatorPage() {
           <div><div className="eyebrow"><MonitorPlay size={14}/> PLAYWRIGHT TOOL ENGINE</div><h1>Browser operator</h1><p>Describe a workflow. The AI observes the page and chooses one next action at a time, with approval before changes.</p></div>
         </div>
 
-        <div className="browser-safety-strip"><ShieldCheck size={18}/><div><b>Chairman-controlled execution</b><span>Only allowlisted HTTPS domains can be opened. Click, fill, select and keyboard actions pause for your approval.</span></div></div>
+        <div className="browser-safety-strip"><ShieldCheck size={18}/><div><b>Chairman-controlled execution</b><span>Only allowlisted HTTPS domains can be opened. The first state-changing action pauses for approval; that approval applies only to this workflow.</span></div></div>
 
 
         <section className="registry-panel browser-command-panel">
@@ -178,7 +178,7 @@ export default function BrowserOperatorPage() {
             <label htmlFor="browser-prompt">What should the browser do?</label>
             <textarea id="browser-prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)} rows={5} required minLength={8} placeholder={"Example: Open https://erp.your-company.com/web. Go to Purchasing, create a draft purchase order for ABC Supplies with the items and quantities listed in this task, then stop before confirming it."}/>
             <div className="browser-form-hint"><TerminalSquare size={14}/> Include the exact ERP URL and business details. Do not include passwords or API keys.</div>
-            <div className="browser-form-actions"><span>Adaptive browser · every state-changing action requires separate approval</span><button className="primary-button" type="submit" disabled={submitting || loading || !taskId || prompt.trim().length < 8}><Play size={14}/>{submitting ? "Submitting…" : "Plan browser workflow"}</button></div>
+            <div className="browser-form-actions"><span>Adaptive browser · approval is scoped to this workflow</span><button className="primary-button" type="submit" disabled={submitting || loading || !taskId || prompt.trim().length < 8}><Play size={14}/>{submitting ? "Submitting…" : "Plan browser workflow"}</button></div>
           </form>
           {!loading && tasks.length === 0 && <div className="registry-empty"><Bot size={22}/><b>No assigned tasks found</b><span>Create a project task and assign an active agent with browser tools enabled.</span><Link href="/projects">Open projects <ExternalLink size={12}/></Link></div>}
         </section>
