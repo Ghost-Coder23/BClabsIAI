@@ -2,7 +2,7 @@ from celery import shared_task
 from django.db import transaction
 from django.utils import timezone
 
-from .models import AgentExecution, AgentExecutionEvent
+from .models import AgentExecution, AgentExecutionEvent, DevelopmentWorkItem
 from .audit import record_execution_event
 from .services.ai_provider import AIProviderError, generate_agent_response
 
@@ -161,3 +161,71 @@ def recover_stale_agent_executions():
             )
 
     return {"recovered": len(recovered_ids), "execution_ids": recovered_ids}
+
+
+@shared_task
+def generate_development_proposal(work_item_id):
+    from .models import DevelopmentWorkItem
+    from .audit import record_development_event
+    from .services.github_development import DevelopmentAgentError, generate_proposal
+
+    with transaction.atomic():
+        item = DevelopmentWorkItem.objects.select_for_update().select_related("project").get(pk=work_item_id)
+        if item.status != DevelopmentWorkItem.Status.QUEUED:
+            return item.status
+        item.status = DevelopmentWorkItem.Status.GENERATING
+        item.error_message = ""
+        item.save(update_fields=["status", "error_message", "updated_at"])
+        record_development_event(item, "generating", "Development agent started repository inspection.")
+    try:
+        item = generate_proposal(item)
+        record_development_event(
+            item, "proposed", "AI generated a reviewable code proposal.",
+            details={"changed_paths": [entry.get("path") for entry in item.patch_files],
+                     "provider": item.provider, "model": item.model,
+                     "base_commit_sha": item.base_commit_sha},
+        )
+        return item.status
+    except Exception as exc:
+        item.refresh_from_db()
+        item.status = DevelopmentWorkItem.Status.FAILED
+        item.error_message = str(exc)[:2000]
+        item.save(update_fields=["status", "error_message", "updated_at"])
+        record_development_event(item, "failed", "Development proposal generation failed.",
+                                 details={"error": str(exc)[:500]})
+        return item.status
+
+
+@shared_task
+def apply_development_proposal(work_item_id):
+    from .models import DevelopmentWorkItem
+    from .audit import record_development_event
+    from .services.github_development import DevelopmentAgentError, apply_approved_proposal
+
+    with transaction.atomic():
+        item = DevelopmentWorkItem.objects.select_for_update().select_related("project").get(pk=work_item_id)
+        if item.status != DevelopmentWorkItem.Status.APPROVED:
+            return item.status
+        item.status = DevelopmentWorkItem.Status.APPLYING
+        item.save(update_fields=["status", "updated_at"])
+        record_development_event(item, "applying", "Approved source changes are being committed to main.",
+                                 actor=item.approved_by)
+    try:
+        item = apply_approved_proposal(item)
+        if item.status == DevelopmentWorkItem.Status.APPLIED:
+            record_development_event(
+                item, "applied", "Approved changes were committed to main.",
+                actor=item.approved_by,
+                details={"commit_sha": item.commit_sha, "base_commit_sha": item.base_commit_sha},
+            )
+        elif item.status == DevelopmentWorkItem.Status.STALE:
+            record_development_event(item, "stale", item.error_message, actor=item.approved_by)
+        return item.status
+    except Exception as exc:
+        item.refresh_from_db()
+        item.status = DevelopmentWorkItem.Status.FAILED
+        item.error_message = str(exc)[:2000]
+        item.save(update_fields=["status", "error_message", "updated_at"])
+        record_development_event(item, "failed", "Approved changes could not be committed.",
+                                 actor=item.approved_by, details={"error": str(exc)[:500]})
+        return item.status
