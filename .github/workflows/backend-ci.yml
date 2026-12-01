@@ -179,8 +179,10 @@ jobs:
           AI_EXECUTION_STALE_AFTER_SECONDS=600
           AI_DEVELOPMENT_STALE_AFTER_SECONDS=900
           EOF
-      - name: Build and start production containers
-        run: docker compose --env-file .env.production -f docker-compose.production.yml up --build -d
+      - name: Build production images sequentially
+        run: COMPOSE_PARALLEL_LIMIT=1 docker compose --progress plain --env-file .env.production -f docker-compose.production.yml build
+      - name: Start production containers
+        run: docker compose --env-file .env.production -f docker-compose.production.yml up -d
       - name: Wait for backend and frontend health
         run: |
           ready=false
