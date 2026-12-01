@@ -30,6 +30,17 @@ services:
       retries: 10
     networks: [internal]
 
+  browser-volume-init:
+    build:
+      context: ./backend
+    user: "0:0"
+    command: ["sh", "-c", "mkdir -p /app/browser_evidence /app/browser_data && chown -R 10001:10001 /app/browser_evidence /app/browser_data"]
+    volumes:
+      - browser_evidence:/app/browser_evidence
+      - browser_data:/app/browser_data
+    restart: "no"
+    networks: [internal]
+
   backend:
     build:
       context: ./backend
@@ -50,6 +61,10 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      browser-volume-init:
+        condition: service_completed_successfully
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       test: ["CMD", "python", "-c", "import os,urllib.request; host=os.environ['DJANGO_ALLOWED_HOSTS'].split(',')[0].strip(); req=urllib.request.Request('http://127.0.0.1:8000/api/health/',headers={'Host':host,'X-Forwarded-Proto':'https'}); urllib.request.urlopen(req,timeout=4).read()"]
       interval: 15s
@@ -81,6 +96,11 @@ services:
         condition: service_healthy
       backend:
         condition: service_healthy
+      browser-volume-init:
+        condition: service_completed_successfully
+    shm_size: "1gb"
+    security_opt:
+      - no-new-privileges:true
     stop_grace_period: 60s
     networks: [internal]
 
@@ -101,6 +121,8 @@ services:
         condition: service_healthy
       backend:
         condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
     networks: [internal]
 
   frontend:
@@ -118,6 +140,8 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"]
       interval: 20s
