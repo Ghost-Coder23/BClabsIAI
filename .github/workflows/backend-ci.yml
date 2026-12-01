@@ -98,6 +98,8 @@ jobs:
         run: python manage.py test
       - name: Build Playwright-enabled backend image
         run: docker build --tag bc-labs-ai-backend:ci ./backend
+      - name: Verify backend image runs without root privileges
+        run: test "$(docker run --rm bc-labs-ai-backend:ci id -u)" = "10001"
       - name: Smoke-test headless Chromium in backend image
         run: |
           docker run --rm bc-labs-ai-backend:ci python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); b=p.chromium.launch(headless=True, args=["--no-sandbox"]); page=b.new_page(); page.set_content("<h1>BC Labs browser worker ready</h1>"); assert page.locator("h1").inner_text() == "BC Labs browser worker ready"; b.close(); p.stop()'
