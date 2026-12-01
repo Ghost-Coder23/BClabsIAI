@@ -65,7 +65,7 @@ Use `deploy/nginx/bclabsiai.conf` as a starting server block. Replace `app.examp
 - `/static/` to WhiteNoise through Django.
 - All other requests to Next.js on `127.0.0.1:3000`.
 
-The proxy must forward `Host` and `X-Forwarded-Proto`. Django's production configuration trusts the forwarded HTTPS scheme, redirects HTTP to HTTPS, uses secure session/CSRF cookies and enables HSTS. Do not expose the container ports directly to the internet.
+The proxy must forward `Host` and `X-Forwarded-Proto`. Django's production configuration trusts the forwarded HTTPS scheme, redirects HTTP to HTTPS, uses secure session/CSRF cookies and enables one-year HSTS. HSTS subdomain coverage and browser preload are explicit opt-ins; enable them only after confirming every affected subdomain is HTTPS-ready. Do not expose the container ports directly to the internet.
 
 ## 4. Backups and operations
 
