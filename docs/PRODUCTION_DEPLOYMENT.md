@@ -86,7 +86,7 @@ A green CI pipeline confirms automated checks, migrations, frontend build and th
 The repository includes `deploy/backup-postgres.sh`. Run it from any directory after production is running and `.env.production` exists:
 
 ```bash
-BACKUP_DIR=/srv/backups/bclabsiai BACKUP_RETENTION_DAYS=14 ./deploy/backup-postgres.sh
+BACKUP_DIR=/srv/backups/bclabsiai BACKUP_RETENTION_DAYS=14 bash deploy/backup-postgres.sh
 ```
 
 The script streams a PostgreSQL custom-format dump from the database container, verifies the archive with `pg_restore --list`, writes it with restrictive file permissions and prunes local backups older than the retention window. It does not stop the application.
