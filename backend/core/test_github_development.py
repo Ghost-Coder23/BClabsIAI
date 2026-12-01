@@ -189,6 +189,23 @@ class DevelopmentWorkItemAPITests(TestCase):
         self.assertEqual(response.status_code, 409)
         self.assertEqual(item.status, DevelopmentWorkItem.Status.PROPOSED)
 
+    @patch("core.services.github_development.cleanup_isolated_validation_ref", return_value=True)
+    def test_rejecting_proposal_deletes_temporary_validation_branch(self, mocked_cleanup):
+        item = DevelopmentWorkItem.objects.create(
+            project=self.project, requested_by=self.user,
+            task_description="Add a project workspace summary card",
+            status=DevelopmentWorkItem.Status.PROPOSED,
+            validation_status="pending",
+            validation_branch="bclabs-ai/validate/99-base1234",
+            base_commit_sha="reviewed-sha",
+            patch_files=[{"path": "frontend/app/page.tsx", "proposed_content": "updated"}],
+        )
+        response = self.client.post("/api/development-work-items/%s/reject/" % item.pk, {}, format="json")
+        self.assertEqual(response.status_code, 200)
+        item.refresh_from_db()
+        self.assertEqual(item.status, DevelopmentWorkItem.Status.REJECTED)
+        mocked_cleanup.assert_called_once_with(item)
+
     @patch("core.tasks.apply_development_proposal.delay")
     def test_approved_item_is_queued_only_once(self, mocked_delay):
         item = DevelopmentWorkItem.objects.create(
@@ -500,6 +517,12 @@ class DevelopmentIsolatedValidationTests(SimpleTestCase):
         self.assertEqual(result.validation_commit_sha, "validation-commit")
         self.assertEqual(mocked_github.call_args_list[-1].args[2], "/repos/example/repo/git/refs")
         self.assertEqual(mocked_github.call_args_list[-1].kwargs["payload"]["ref"], "refs/heads/" + result.validation_branch)
+
+    def test_commit_service_rejects_unvalidated_proposal(self):
+        self.item.status = DevelopmentWorkItem.Status.APPROVED
+        self.item.validation_status = "pending"
+        with self.assertRaises(DevelopmentAgentError):
+            apply_approved_proposal(self.item)
 
     @patch("core.services.github_development._github")
     def test_waits_for_matching_validation_workflow(self, mocked_github):
