@@ -248,7 +248,6 @@ def start_isolated_development_validation(self, work_item_id):
         return item.validation_status
     except Exception as exc:
         cleanup_isolated_validation_ref(item)
-        cleanup_isolated_validation_ref(item)
         item.validation_status = "unavailable"
         item.validation_summary = str(exc)[:2000]
         item.save(update_fields=["validation_status", "validation_summary", "updated_at"])
@@ -275,6 +274,7 @@ def monitor_isolated_development_validation(self, work_item_id):
         transient = "could not reach github" in str(exc).lower() or "rate limit" in str(exc).lower()
         if transient and self.request.retries < self.max_retries:
             raise self.retry(exc=exc)
+        cleanup_isolated_validation_ref(item)
         item.validation_status = "unavailable"
         item.validation_summary = str(exc)[:2000]
         item.save(update_fields=["validation_status", "validation_summary", "updated_at"])
@@ -320,6 +320,14 @@ def apply_development_proposal(work_item_id):
     with transaction.atomic():
         item = DevelopmentWorkItem.objects.select_for_update().select_related("project").get(pk=work_item_id)
         if item.status != DevelopmentWorkItem.Status.APPROVED:
+            return item.status
+        if item.validation_status != "success":
+            record_development_event(
+                item, "apply_blocked",
+                "Commit was blocked because isolated validation has not passed.",
+                actor=item.approved_by,
+                details={"validation_status": item.validation_status},
+            )
             return item.status
         item.status = DevelopmentWorkItem.Status.APPLYING
         item.save(update_fields=["status", "updated_at"])
