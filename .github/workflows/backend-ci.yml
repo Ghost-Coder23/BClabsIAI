@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: bclabsiai-${{ github.ref }}
+  cancel-in-progress: true
+
+
 jobs:
   django:
     name: Django checks and tests
