@@ -4,6 +4,42 @@
 **Planning baseline:** 28 November 2026  
 **Delivery principle:** prioritize a reliable, demonstrable vertical slice over a wide set of unfinished departments.
 
+**Current status update:** 1 December 2026
+
+## Current delivery status
+
+The original phase dates above are the planning baseline, not a claim that every milestone has been completed. The repository now contains substantially more than the initial foundation:
+
+### Implemented in the repository
+- Django/DRF backend, Next.js dashboard, PostgreSQL, Redis and Celery architecture.
+- Staff session authentication, client memberships and a client portal with account-scoped project/ticket/invoice/subscription views.
+- Department and agent registry, projects, tasks, agent execution, approvals and audit events.
+- Encrypted AI provider credentials, model management, routing/fallback, usage tracking and budget reservations.
+- Browser automation with Playwright, browser profiles, execution audit and recovery controls.
+- CRM leads, client accounts, support tickets, subscriptions, invoices, payment confirmation and finance ledger.
+- Marketing campaign drafting and recipient selection. Outbound delivery connectors are not connected.
+- Project milestones, completion timestamps and task-level time entries.
+- GitHub Development Agent with scoped repository inspection, proposed diffs, Chairman approval, non-force commits and CI monitoring/approval-gated repair proposals.
+- Production Docker Compose, Gunicorn, WhiteNoise, standalone Next.js image, host Nginx example, environment template and PostgreSQL backup script.
+
+### Verified
+- GitHub Actions has passed Django checks/tests, migration checks, frontend lint, TypeScript and Next.js build on recent commits.
+- The production Compose file parses successfully in CI.
+- The Playwright-enabled backend image builds and headless Chromium smoke testing passes.
+- A full production-stack smoke test is now part of CI; its latest run must be checked before claiming it passes.
+
+### Not yet production-ready / still required
+1. Complete authorization review across every API and object relationship; client-facing access must remain limited to the dedicated portal until this is signed off.
+2. Complete the production Compose end-to-end smoke test and resolve any failures.
+3. Configure real domain, TLS, server secrets, AI provider, GitHub token, backups and monitoring on the target VPS.
+4. Perform a real database backup and restore rehearsal, and verify host-loss recovery.
+5. Connect and test real email/WhatsApp providers, consent/unsubscribe controls and confirmed delivery receipts before enabling outbound campaigns or support notifications.
+6. Integrate a real payment provider or documented manual reconciliation workflow; payment confirmation is currently a staff action, not a bank/payment-gateway webhook.
+7. Test full customer journeys with separate staff and client accounts, including subscription expiry and the configured grace period.
+8. Complete cost controls, operational alerting and security review before enabling autonomous production actions.
+
+**Release status:** development and CI are active; no live production deployment or customer acceptance test has been performed. A green CI run is not a production certification.
+
 ## Phase 1 — Foundation (28 Nov–4 Dec)
 
 - Establish repository structure and development conventions.
@@ -74,8 +110,8 @@ Playwright execution, WhatsApp automation, full CRM/finance workflows, client po
 ## Working cadence
 
 - Deliver small working increments.
-- Test each feature before moving on.
+- Test each feature before moving on; do not mark it complete until the relevant GitHub Actions checks pass.
 - Keep the main branch stable.
-- Use feature branches for significant changes.
+- Work directly on `main` as requested; do not create branches or pull requests unless the Chairman changes this instruction.
 - Record decisions and blockers in the repository.
 - Do not claim a feature is complete until its acceptance criteria pass.
