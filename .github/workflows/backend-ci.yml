@@ -197,6 +197,10 @@ jobs:
           curl --fail --silent --show-error http://127.0.0.1:3000/login >/dev/null
       - name: Check Celery worker responds
         run: timeout 20s docker compose --env-file .env.production -f docker-compose.production.yml exec -T worker celery -A config inspect ping --timeout=8
+      - name: Verify PostgreSQL backup archive
+        run: |
+          BACKUP_DIR=/tmp/bclabsiai-ci-backups BACKUP_RETENTION_DAYS=14 bash deploy/backup-postgres.sh
+          test "$(find /tmp/bclabsiai-ci-backups -maxdepth 1 -type f -name 'bclabsiai-*.dump' | wc -l)" -eq 1
       - name: Collect production smoke logs on failure
         if: failure()
         run: docker compose --env-file .env.production -f docker-compose.production.yml logs --tail=200
