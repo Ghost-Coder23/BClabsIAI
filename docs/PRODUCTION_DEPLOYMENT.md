@@ -4,8 +4,9 @@ This repository now includes a separate production Docker Compose stack. The exi
 
 ## Production architecture
 
-- PostgreSQL and Redis run on a private Docker network and have persistent volumes.
-- Django runs under Gunicorn with production security settings and WhiteNoise static-file serving.
+- PostgreSQL and Redis run on a private Docker network and have persistent volumes. Redis requires a password and is not published to the host.
+- Django, Celery worker and Beat run as a dedicated non-root application user under Gunicorn/Celery; the browser-volume initializer prepares persistent Playwright storage with the correct ownership.
+- Django uses production security settings and WhiteNoise static-file serving.
 - Celery worker and Beat run as separate services.
 - Next.js is built as a standalone production image and runs with Node in production mode.
 - Only the frontend and API are published to host loopback ports 3000 and 8000. Host Nginx terminates TLS and proxies requests.
