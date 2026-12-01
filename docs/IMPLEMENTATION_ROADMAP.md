@@ -26,7 +26,7 @@ The original phase dates above are the planning baseline, not a claim that every
 - GitHub Actions has passed Django checks/tests, migration checks, frontend lint, TypeScript and Next.js build on recent commits.
 - The production Compose file parses successfully in CI.
 - The Playwright-enabled backend image builds and headless Chromium smoke testing passes.
-- A full production-stack smoke test passed on commit `aa41a13` (container builds, database migrations, backend health, frontend route and Celery worker response). The newer allowed-host health-check adjustment and backup-archive integration step are being validated in the next run.
+- A full production-stack smoke test passed on commit `aa41a13` (container builds, database migrations, backend health, frontend route and Celery worker response). The allowed-host health check and PostgreSQL backup archive verification also passed in CI on commit `8f0c0ae`. A subsequent hardening change moved backend/worker/Beat to a non-root UID; its CI validation is pending.
 
 ### Not yet production-ready / still required
 1. Complete authorization review across every API and object relationship; client-facing access must remain limited to the dedicated portal until this is signed off.
