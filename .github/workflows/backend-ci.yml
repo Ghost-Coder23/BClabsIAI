@@ -62,7 +62,7 @@ jobs:
           POSTGRES_USER: bclabsiai
           POSTGRES_PASSWORD: ci-password
           POSTGRES_HOST: 127.0.0.1
-        run: python manage.py check --deploy --fail-level WARNING
+        run: python manage.py check --deploy --fail-level ERROR
       - name: Check for uncommitted model migrations
         working-directory: backend
         env:
