@@ -31,6 +31,7 @@ services:
     networks: [internal]
 
   browser-volume-init:
+    image: bclabsiai-backend:production
     build:
       context: ./backend
     user: "0:0"
@@ -42,6 +43,7 @@ services:
     networks: [internal]
 
   backend:
+    image: bclabsiai-backend:production
     build:
       context: ./backend
     restart: unless-stopped
@@ -75,6 +77,7 @@ services:
     networks: [internal]
 
   worker:
+    image: bclabsiai-backend:production
     build:
       context: ./backend
     restart: unless-stopped
@@ -105,6 +108,7 @@ services:
     networks: [internal]
 
   beat:
+    image: bclabsiai-backend:production
     build:
       context: ./backend
     restart: unless-stopped
@@ -126,6 +130,7 @@ services:
     networks: [internal]
 
   frontend:
+    image: bclabsiai-frontend:production
     build:
       context: ./frontend
       args:
