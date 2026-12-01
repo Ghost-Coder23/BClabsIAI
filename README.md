@@ -91,3 +91,8 @@ Staff can draft email, WhatsApp, social and website campaigns, prepare message c
 ### Project delivery management
 
 Project workspaces include task boards, AI agent execution, milestone planning with completion timestamps, and task-level time tracking. Client users receive safe milestone summaries only; internal task execution and time logs remain staff-only. See docs/PROJECT_DELIVERY.md.
+
+
+### Production deployment baseline
+
+A separate `docker-compose.production.yml` stack is provided for deployment: Gunicorn, WhiteNoise, standalone Next.js, private PostgreSQL/Redis services, health checks and host-Nginx TLS termination. The original `docker-compose.yml` remains development-only. Start with `docs/PRODUCTION_DEPLOYMENT.md` and `.env.production.example`; do not expose the development stack publicly. A successful CI run does not mean the application has been deployed or security-certified.
