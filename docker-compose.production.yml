@@ -32,8 +32,6 @@ services:
 
   browser-volume-init:
     image: bclabsiai-backend:production
-    build:
-      context: ./backend
     user: "0:0"
     command: ["sh", "-c", "mkdir -p /app/browser_evidence /app/browser_data && chown -R 10001:10001 /app/browser_evidence /app/browser_data"]
     volumes:
@@ -78,8 +76,6 @@ services:
 
   worker:
     image: bclabsiai-backend:production
-    build:
-      context: ./backend
     restart: unless-stopped
     command: celery -A config worker --loglevel=info --concurrency=2
     env_file: .env.production
@@ -109,8 +105,6 @@ services:
 
   beat:
     image: bclabsiai-backend:production
-    build:
-      context: ./backend
     restart: unless-stopped
     command: celery -A config beat --loglevel=info
     env_file: .env.production
