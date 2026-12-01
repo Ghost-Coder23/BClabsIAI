@@ -36,8 +36,22 @@ class AdminWritePermission(permissions.IsAdminUser):
     """Only trusted staff users can configure internal operations."""
 
 
+class ChairmanOnlyPermission(permissions.BasePermission):
+    """Require superuser authority or explicit membership in the Chairman group."""
+
+    message = "Chairman approval authority is required for this action."
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(
+            user and user.is_authenticated and (
+                user.is_superuser or user.groups.filter(name="Chairman").exists()
+            )
+        )
+
+
 @api_view(["GET", "PATCH"])
-@permission_classes([AdminWritePermission])
+@permission_classes([ChairmanOnlyPermission])
 def budget_policy(request):
     from .services.budget_controls import budget_snapshot
 
@@ -61,6 +75,11 @@ class BudgetReservationViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = BudgetReservationSerializer
     permission_classes = (AdminWritePermission,)
     http_method_names = ["get", "post", "head", "options"]
+
+    def get_permissions(self):
+        if getattr(self, "action", None) == "reconcile":
+            return [ChairmanOnlyPermission()]
+        return super().get_permissions()
 
     def get_queryset(self):
         queryset = super().get_queryset()
@@ -525,6 +544,11 @@ class AgentExecutionViewSet(viewsets.ModelViewSet):
     serializer_class = AgentExecutionSerializer
     permission_classes = (AdminWritePermission,)
 
+    def get_permissions(self):
+        if getattr(self, "action", None) in {"approve", "reject"}:
+            return [ChairmanOnlyPermission()]
+        return super().get_permissions()
+
     def create(self, request, *args, **kwargs):
         task_id = request.data.get("task")
         prompt = str(request.data.get("input_prompt", "")).strip()
@@ -785,6 +809,11 @@ class DevelopmentWorkItemViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = DevelopmentWorkItemSerializer
     permission_classes = (AdminWritePermission,)
     http_method_names = ["get", "post", "head", "options"]
+
+    def get_permissions(self):
+        if getattr(self, "action", None) in {"approve", "reject"}:
+            return [ChairmanOnlyPermission()]
+        return super().get_permissions()
 
     def get_queryset(self):
         queryset = super().get_queryset()
