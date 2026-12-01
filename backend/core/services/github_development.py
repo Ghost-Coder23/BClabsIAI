@@ -274,6 +274,8 @@ def generate_proposal(work_item):
 def apply_approved_proposal(work_item):
     if work_item.status not in (work_item.Status.APPROVED, work_item.Status.APPLYING):
         raise DevelopmentAgentError("Only a Chairman-approved proposal can be applied.")
+    if work_item.validation_status != "success":
+        raise DevelopmentAgentError("The exact proposal must pass isolated validation before it can be applied.")
     if not work_item.patch_files or not work_item.base_commit_sha:
         raise DevelopmentAgentError("Approved proposal is incomplete.")
     owner, repository, api = _base(work_item.project.repository_url)
