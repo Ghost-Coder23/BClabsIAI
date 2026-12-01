@@ -144,6 +144,46 @@ class ChairmanSessionAuthTests(TestCase):
         self.assertEqual(response.status_code, 401)
 
 
+class ChairmanAuthorizationTests(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.staff_user = user_model.objects.create_user(
+            username="ordinary-staff", password="staff-test-password", is_staff=True
+        )
+        self.api = APIClient()
+
+    def test_staff_user_cannot_read_or_change_chairman_budget_policy(self):
+        self.api.force_authenticate(user=self.staff_user)
+        response = self.api.get("/api/budget/policy/")
+        self.assertEqual(response.status_code, 403)
+        response = self.api.patch(
+            "/api/budget/policy/", {"monthly_budget_usd": "5.00"}, format="json"
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_staff_user_cannot_approve_or_reject_agent_executions(self):
+        self.api.force_authenticate(user=self.staff_user)
+        for action in ("approve", "reject"):
+            response = self.api.post(f"/api/executions/999999/{action}/", {}, format="json")
+            self.assertEqual(response.status_code, 403)
+
+    def test_staff_user_cannot_approve_or_reject_development_changes(self):
+        self.api.force_authenticate(user=self.staff_user)
+        for action in ("approve", "reject"):
+            response = self.api.post(
+                f"/api/development-work-items/999999/{action}/", {}, format="json"
+            )
+            self.assertEqual(response.status_code, 403)
+
+    def test_chairman_group_grants_explicit_approval_authority(self):
+        from django.contrib.auth.models import Group
+        group, _ = Group.objects.get_or_create(name="Chairman")
+        self.staff_user.groups.add(group)
+        self.api.force_authenticate(user=self.staff_user)
+        response = self.api.get("/api/budget/policy/")
+        self.assertEqual(response.status_code, 200)
+
+
 class ProjectAndTaskTests(TestCase):
     def setUp(self):
         user_model = get_user_model()
