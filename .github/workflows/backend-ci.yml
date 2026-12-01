@@ -137,3 +137,73 @@ jobs:
           docker compose --env-file .env.production -f docker-compose.production.yml config --quiet
       - name: Validate deployment shell scripts
         run: bash -n deploy/backup-postgres.sh
+
+  production-smoke:
+    name: Build and smoke-test production stack
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create disposable production test environment
+        run: |
+          cat > .env.production <<'EOF'
+          DJANGO_SECRET_KEY=ci-production-secret-key-with-more-than-fifty-characters-not-a-real-secret
+          DJANGO_DEBUG=false
+          DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,backend
+          CSRF_TRUSTED_ORIGINS=https://localhost
+          CORS_ALLOWED_ORIGINS=https://localhost
+          SECURE_HSTS_INCLUDE_SUBDOMAINS=false
+          SECURE_HSTS_PRELOAD=false
+          POSTGRES_DB=bclabsiai
+          POSTGRES_USER=bclabsiai
+          POSTGRES_PASSWORD=ci-only-postgres-password
+          REDIS_PASSWORD=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          NEXT_PUBLIC_API_BASE_URL=https://localhost/api
+          AI_ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          AI_PROVIDER_API_KEY=
+          AI_PROVIDER_BASE_URL=https://openrouter.ai/api/v1
+          AI_DEFAULT_MODEL=openrouter/free
+          GITHUB_TOKEN=
+          BROWSER_ALLOWED_DOMAINS=
+          BROWSER_ACTION_TIMEOUT_MS=10000
+          BROWSER_MAX_ACTIONS=15
+          BROWSER_MAX_EXECUTION_SECONDS=180
+          BROWSER_MAX_TEXT_CHARS=6000
+          AI_EXECUTION_STALE_AFTER_SECONDS=600
+          AI_DEVELOPMENT_STALE_AFTER_SECONDS=900
+          EOF
+      - name: Build and start production containers
+        run: docker compose --env-file .env.production -f docker-compose.production.yml up --build -d
+      - name: Wait for backend and frontend health
+        run: |
+          ready=false
+          for attempt in $(seq 1 60); do
+            backend_state="$(docker compose --env-file .env.production -f docker-compose.production.yml ps --format '{{.Service}} {{.Health}}' | awk '$1=="backend" {print $2}')"
+            frontend_state="$(docker compose --env-file .env.production -f docker-compose.production.yml ps --format '{{.Service}} {{.Health}}' | awk '$1=="frontend" {print $2}')"
+            if [ "$backend_state" = "healthy" ] && [ "$frontend_state" = "healthy" ]; then
+              ready=true
+              break
+            fi
+            sleep 5
+          done
+          docker compose --env-file .env.production -f docker-compose.production.yml ps
+          if [ "$ready" != "true" ]; then
+            docker compose --env-file .env.production -f docker-compose.production.yml logs --tail=150
+            exit 1
+          fi
+      - name: Smoke-test HTTPS-aware API health and frontend route
+        run: |
+          curl --fail --silent --show-error -H 'X-Forwarded-Proto: https' http://127.0.0.1:8000/api/health/
+          curl --fail --silent --show-error http://127.0.0.1:3000/login >/dev/null
+      - name: Check Celery worker responds
+        run: timeout 20s docker compose --env-file .env.production -f docker-compose.production.yml exec -T worker celery -A config inspect ping --timeout=8
+      - name: Collect production smoke logs on failure
+        if: failure()
+        run: docker compose --env-file .env.production -f docker-compose.production.yml logs --tail=200
+      - name: Stop production stack
+        if: always()
+        run: |
+          if [ -f .env.production ]; then
+            docker compose --env-file .env.production -f docker-compose.production.yml down -v --remove-orphans
+            rm -f .env.production
+          fi
