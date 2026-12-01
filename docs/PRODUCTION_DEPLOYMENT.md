@@ -80,3 +80,15 @@ Before real customer data is entered:
 ## Important release limitation
 
 A green CI pipeline confirms automated checks, migrations, frontend build and the Playwright image smoke test. It does not prove this production stack has been deployed, TLS configured, backups restored, or customer workflows accepted. This is a deployment-ready configuration baseline, not a live production certification. The platform also still needs a security review of multi-tenant authorization before client-facing access is enabled.
+
+## 5. PostgreSQL backup
+
+The repository includes `deploy/backup-postgres.sh`. Run it from any directory after production is running and `.env.production` exists:
+
+```bash
+BACKUP_DIR=/srv/backups/bclabsiai BACKUP_RETENTION_DAYS=14 ./deploy/backup-postgres.sh
+```
+
+The script streams a PostgreSQL custom-format dump from the database container, verifies the archive with `pg_restore --list`, writes it with restrictive file permissions and prunes local backups older than the retention window. It does not stop the application.
+
+A backup on the same VPS is not sufficient. Copy completed dumps to encrypted off-host storage with restricted access. Keep the AI encryption key in a separate secure backup. Schedule the script using a protected systemd timer or cron job and alert on non-zero exit status. Perform a restore rehearsal to a separate database/host before trusting the backup process.
