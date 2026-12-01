@@ -2,7 +2,9 @@ FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+    PIP_NO_CACHE_DIR=1 \
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
+    HOME=/home/app
 
 WORKDIR /app
 
@@ -16,6 +18,12 @@ RUN playwright install --with-deps chromium
 
 COPY . .
 RUN python manage.py collectstatic --noinput
+RUN groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid 10001 --home-dir /home/app --create-home app \
+    && mkdir -p /app/browser_evidence /app/browser_data \
+    && chown -R 10001:10001 /app /ms-playwright /home/app
+
+USER 10001:10001
 
 EXPOSE 8000
 
