@@ -44,7 +44,7 @@ class ChairmanOnlyPermission(permissions.BasePermission):
     def has_permission(self, request, view):
         user = request.user
         return bool(
-            user and user.is_authenticated and (
+            user and user.is_authenticated and user.is_staff and (
                 user.is_superuser or user.groups.filter(name="Chairman").exists()
             )
         )
