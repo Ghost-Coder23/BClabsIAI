@@ -110,3 +110,14 @@ jobs:
         env:
           NEXT_PUBLIC_API_BASE_URL: http://localhost:8000/api
         run: npm run build
+
+  production-config:
+    name: Validate production Compose configuration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate production Docker Compose file
+        run: |
+          cp .env.production.example .env.production
+          trap 'rm -f .env.production' EXIT
+          docker compose --env-file .env.production -f docker-compose.production.yml config --quiet
