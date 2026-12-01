@@ -20,7 +20,7 @@ COPY . .
 RUN python manage.py collectstatic --noinput
 RUN groupadd --system --gid 10001 app \
     && useradd --system --uid 10001 --gid 10001 --home-dir /home/app --create-home app \
-    && mkdir -p /app/browser_evidence /app/browser_data \
+    && mkdir -p /app/browser_evidence /app/browser_data /ms-playwright \
     && chown -R 10001:10001 /app /ms-playwright /home/app
 
 USER 10001:10001
