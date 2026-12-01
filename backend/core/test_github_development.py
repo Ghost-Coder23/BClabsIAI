@@ -106,6 +106,7 @@ class DevelopmentApplyTests(SimpleTestCase):
             task_description="Change the dashboard title",
             base_commit_sha="reviewed-sha",
             status=DevelopmentWorkItem.Status.APPROVED,
+            validation_status="success",
             patch_files=[{"path": "frontend/app/page.tsx", "proposed_content": "new"}],
         )
         mocked_github.return_value = {"object": {"sha": "newer-sha"}}
@@ -299,6 +300,7 @@ class DevelopmentCommitTests(SimpleTestCase):
             summary="Update heading",
             base_commit_sha="base123",
             status=DevelopmentWorkItem.Status.APPLYING,
+            validation_status="success",
             patch_files=[{
                 "path": "frontend/app/page.tsx",
                 "proposed_content": "export default function Page() { return <h1>Updated</h1>; }",
@@ -433,9 +435,10 @@ class DevelopmentWorkerTaskTests(TestCase):
     @patch("core.services.github_development.apply_approved_proposal")
     def test_commit_worker_starts_ci_monitor_after_success(self, mocked_apply, mocked_monitor):
         self.item.status = DevelopmentWorkItem.Status.APPROVED
+        self.item.validation_status = "success"
         self.item.base_commit_sha = "base123"
         self.item.patch_files = [{"path": "frontend/app/page.tsx", "proposed_content": "updated"}]
-        self.item.save(update_fields=["status", "base_commit_sha", "patch_files"])
+        self.item.save(update_fields=["status", "validation_status", "base_commit_sha", "patch_files"])
 
         def apply(item):
             item.status = DevelopmentWorkItem.Status.APPLIED
