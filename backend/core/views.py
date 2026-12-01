@@ -857,10 +857,16 @@ class DevelopmentWorkItemViewSet(viewsets.ReadOnlyModelViewSet):
         item = self.get_object()
         if item.status != DevelopmentWorkItem.Status.PROPOSED:
             return Response({"detail": "Only a proposed change set can be rejected."}, status=400)
+        from .services.github_development import cleanup_isolated_validation_ref
+        validation_ref_deleted = cleanup_isolated_validation_ref(item)
         item.status = DevelopmentWorkItem.Status.REJECTED
         item.save(update_fields=["status", "updated_at"])
         from .audit import record_development_event
-        record_development_event(item, "rejected", "Chairman rejected the proposed source changes.", actor=request.user)
+        record_development_event(
+            item, "rejected", "Chairman rejected the proposed source changes.",
+            actor=request.user,
+            details={"validation_branch": item.validation_branch, "validation_ref_deleted": validation_ref_deleted},
+        )
         return Response(DevelopmentWorkItemSerializer(item).data)
 
     @action(detail=True, methods=["get"])
