@@ -142,6 +142,11 @@ class CRMLeadViewSet(viewsets.ModelViewSet):
     serializer_class = CRMLeadSerializer
     permission_classes = (AdminWritePermission,)
 
+    def get_permissions(self):
+        if getattr(self, "action", None) == "convert":
+            return [ChairmanOnlyPermission()]
+        return super().get_permissions()
+
     def perform_create(self, serializer):
         serializer.save(owner=self.request.user)
 
@@ -339,12 +344,22 @@ class ServicePlanViewSet(viewsets.ModelViewSet):
     serializer_class = ServicePlanSerializer
     permission_classes = (AdminWritePermission,)
 
+    def get_permissions(self):
+        if self.request.method not in permissions.SAFE_METHODS:
+            return [ChairmanOnlyPermission()]
+        return super().get_permissions()
+
 
 class ClientSubscriptionViewSet(viewsets.ModelViewSet):
     queryset = ClientSubscription.objects.select_related("client", "plan", "created_by").all()
     serializer_class = ClientSubscriptionSerializer
     permission_classes = (AdminWritePermission,)
     http_method_names = ["get", "post", "patch", "head", "options"]
+
+    def get_permissions(self):
+        if getattr(self, "action", None) in {"create", "update", "partial_update"}:
+            return [ChairmanOnlyPermission()]
+        return super().get_permissions()
 
     def perform_create(self, serializer):
         serializer.save(created_by=self.request.user)
@@ -355,6 +370,11 @@ class InvoiceViewSet(viewsets.ModelViewSet):
     serializer_class = InvoiceSerializer
     permission_classes = (AdminWritePermission,)
     http_method_names = ["get", "post", "patch", "head", "options"]
+
+    def get_permissions(self):
+        if getattr(self, "action", None) == "issue":
+            return [ChairmanOnlyPermission()]
+        return super().get_permissions()
 
     def perform_create(self, serializer):
         serializer.save(created_by=self.request.user)
