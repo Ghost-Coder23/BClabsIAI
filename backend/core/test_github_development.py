@@ -128,8 +128,8 @@ class DevelopmentWorkItemAPITests(TestCase):
     def setUp(self):
         from rest_framework.test import APIClient
         self.client = APIClient()
-        self.user = get_user_model().objects.create_user(
-            username="chairman", password="not-used-here", is_staff=True,
+        self.user = get_user_model().objects.create_superuser(
+            username="chairman", email="chairman@example.test", password="not-used-here",
         )
         self.project = Project.objects.create(
             name="Development test project",
