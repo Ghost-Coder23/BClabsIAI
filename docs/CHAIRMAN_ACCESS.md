@@ -28,7 +28,7 @@ The initial migration seeds the eleven BC Labs departments. You can create agent
 - Login and logout are CSRF protected.
 - API requests include credentials and the CSRF token.
 - The registry and command-summary endpoints require a Django staff account.
-- Sensitive budget-policy access, budget reconciliation, agent-execution approval/rejection and development-change approval/rejection require Chairman authority.
+- Sensitive budget-policy access, budget reconciliation, agent-execution approval/rejection, development-change approval/rejection, service-plan pricing changes, subscription creation/changes, invoice issuance and CRM lead conversion into a client account require Chairman authority.
 - Chairman authority is granted to Django superusers or staff users explicitly assigned to the Django **Chairman** group.
 - To delegate Chairman approval authority, create a group named `Chairman` in Django Admin, then add only the trusted staff user(s) who may exercise those approvals. Do not add ordinary administrators or client users.
 - A user in the Chairman group must also have `is_staff=True`; group membership alone is not sufficient.
