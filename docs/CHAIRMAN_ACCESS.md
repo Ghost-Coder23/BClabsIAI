@@ -30,7 +30,9 @@ The initial migration seeds the eleven BC Labs departments. You can create agent
 - The registry and command-summary endpoints require a Django staff account.
 - Sensitive budget-policy access, budget reconciliation, agent-execution approval/rejection, development-change approval/rejection, service-plan pricing changes, subscription creation/changes, invoice issuance and CRM lead conversion into a client account require Chairman authority.
 - Chairman authority is granted to Django superusers or staff users explicitly assigned to the Django **Chairman** group.
+- Financial record access (invoices, payments, subscriptions and ledger entries) is restricted to superusers, Chairman-group staff and staff in the **Finance Officer** group. Finance Officers can prepare draft invoices and verify payments; they cannot issue invoices or change subscriptions/pricing without Chairman authority.
 - To delegate Chairman approval authority, create a group named `Chairman` in Django Admin, then add only the trusted staff user(s) who may exercise those approvals. Do not add ordinary administrators or client users.
+- To grant finance access, create a group named `Finance Officer` and add only designated finance staff. Do not grant this group Chairman approval authority.
 - A user in the Chairman group must also have `is_staff=True`; group membership alone is not sufficient.
 - The initial Chairman account should use a unique strong password and should remain a superuser.
 
