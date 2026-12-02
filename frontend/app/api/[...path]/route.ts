@@ -13,7 +13,10 @@ async function proxy(request: NextRequest) {
   }
 
   const incoming = new URL(request.url);
-  const apiPath = incoming.pathname.replace(/^\/api\/?/, "");
+  let apiPath = incoming.pathname.replace(/^\/api\/?/, "");
+  // Django routes use APPEND_SLASH; normalize before forwarding so POSTs never
+  // depend on a 301/302 redirect that could change the request method.
+  if (apiPath && !apiPath.endsWith("/")) apiPath += "/";
   const target = `${configuredBase.replace(/\/+$/, "")}/${apiPath}${incoming.search}`;
 
   const headers = new Headers(request.headers);
