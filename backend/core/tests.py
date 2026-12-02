@@ -184,6 +184,34 @@ class ChairmanAuthorizationTests(TestCase):
         self.assertEqual(response.status_code, 200)
 
 
+    def test_ordinary_staff_cannot_change_pricing_or_client_commitments(self):
+        self.api.force_authenticate(user=self.staff_user)
+
+        self.assertEqual(self.api.get("/api/service-plans/").status_code, 200)
+        self.assertEqual(
+            self.api.post("/api/service-plans/", {}, format="json").status_code, 403
+        )
+        self.assertEqual(
+            self.api.post("/api/subscriptions/", {}, format="json").status_code, 403
+        )
+        self.assertEqual(
+            self.api.post("/api/invoices/999999/issue/", {}, format="json").status_code, 403
+        )
+        self.assertEqual(
+            self.api.post("/api/crm/leads/999999/convert/", {}, format="json").status_code, 403
+        )
+
+    def test_chairman_group_member_must_also_be_staff(self):
+        from django.contrib.auth.models import Group
+        user = get_user_model().objects.create_user(
+            username="nonstaff-chairman-group", password="group-test-password"
+        )
+        group, _ = Group.objects.get_or_create(name="Chairman")
+        user.groups.add(group)
+        self.api.force_authenticate(user=user)
+        self.assertEqual(self.api.get("/api/budget/policy/").status_code, 403)
+
+
 class ProjectAndTaskTests(TestCase):
     def setUp(self):
         user_model = get_user_model()
