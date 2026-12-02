@@ -212,6 +212,37 @@ class ChairmanAuthorizationTests(TestCase):
         self.assertEqual(self.api.get("/api/budget/policy/").status_code, 403)
 
 
+    def test_financial_records_are_restricted_to_finance_officer_or_chairman(self):
+        self.api.force_authenticate(user=self.staff_user)
+        for endpoint in ("/api/invoices/", "/api/payments/", "/api/finance/ledger/"):
+            self.assertEqual(self.api.get(endpoint).status_code, 403)
+
+        from django.contrib.auth.models import Group
+        finance_user = get_user_model().objects.create_user(
+            username="finance-officer", password="finance-test-password", is_staff=True
+        )
+        finance_group, _ = Group.objects.get_or_create(name="Finance Officer")
+        finance_user.groups.add(finance_group)
+        self.api.force_authenticate(user=finance_user)
+        for endpoint in ("/api/invoices/", "/api/payments/", "/api/finance/ledger/"):
+            self.assertEqual(self.api.get(endpoint).status_code, 200)
+
+        # Finance can prepare financial records, but issuing an invoice remains a Chairman decision.
+        self.assertEqual(
+            self.api.post("/api/invoices/999999/issue/", {}, format="json").status_code, 403
+        )
+
+    def test_nonstaff_finance_group_member_cannot_access_financial_records(self):
+        from django.contrib.auth.models import Group
+        user = get_user_model().objects.create_user(
+            username="nonstaff-finance", password="finance-group-test-password"
+        )
+        group, _ = Group.objects.get_or_create(name="Finance Officer")
+        user.groups.add(group)
+        self.api.force_authenticate(user=user)
+        self.assertEqual(self.api.get("/api/payments/").status_code, 403)
+
+
 class ProjectAndTaskTests(TestCase):
     def setUp(self):
         user_model = get_user_model()
