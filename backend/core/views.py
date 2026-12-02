@@ -50,6 +50,21 @@ class ChairmanOnlyPermission(permissions.BasePermission):
         )
 
 
+class FinanceOfficerPermission(permissions.BasePermission):
+    """Allow finance staff and the Chairman to access financial records."""
+
+    message = "Finance Officer or Chairman access is required."
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(
+            user and user.is_authenticated and user.is_staff and (
+                user.is_superuser
+                or user.groups.filter(name__in=("Chairman", "Finance Officer")).exists()
+            )
+        )
+
+
 @api_view(["GET", "PATCH"])
 @permission_classes([ChairmanOnlyPermission])
 def budget_policy(request):
@@ -353,7 +368,7 @@ class ServicePlanViewSet(viewsets.ModelViewSet):
 class ClientSubscriptionViewSet(viewsets.ModelViewSet):
     queryset = ClientSubscription.objects.select_related("client", "plan", "created_by").all()
     serializer_class = ClientSubscriptionSerializer
-    permission_classes = (AdminWritePermission,)
+    permission_classes = (FinanceOfficerPermission,)
     http_method_names = ["get", "post", "patch", "head", "options"]
 
     def get_permissions(self):
@@ -368,7 +383,7 @@ class ClientSubscriptionViewSet(viewsets.ModelViewSet):
 class InvoiceViewSet(viewsets.ModelViewSet):
     queryset = Invoice.objects.select_related("client", "subscription", "created_by").prefetch_related("lines", "payments").all()
     serializer_class = InvoiceSerializer
-    permission_classes = (AdminWritePermission,)
+    permission_classes = (FinanceOfficerPermission,)
     http_method_names = ["get", "post", "patch", "head", "options"]
 
     def get_permissions(self):
@@ -394,7 +409,7 @@ class InvoiceViewSet(viewsets.ModelViewSet):
 class PaymentViewSet(viewsets.ModelViewSet):
     queryset = Payment.objects.select_related("invoice", "invoice__client", "received_by").all()
     serializer_class = PaymentSerializer
-    permission_classes = (AdminWritePermission,)
+    permission_classes = (FinanceOfficerPermission,)
     http_method_names = ["get", "post", "head", "options"]
 
     @action(detail=True, methods=["post"])
@@ -411,7 +426,7 @@ class PaymentViewSet(viewsets.ModelViewSet):
 class FinanceLedgerEntryViewSet(viewsets.ModelViewSet):
     queryset = FinanceLedgerEntry.objects.select_related("client", "invoice", "payment", "created_by").all()
     serializer_class = FinanceLedgerEntrySerializer
-    permission_classes = (AdminWritePermission,)
+    permission_classes = (FinanceOfficerPermission,)
     http_method_names = ["get", "post", "head", "options"]
 
     def perform_create(self, serializer):
